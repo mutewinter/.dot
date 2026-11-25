@@ -1,8 +1,14 @@
 # .zshenv
 #
-# Aliases we want Vim to pickup.
+# Read by every zsh, `zsh -c` included, which is how coding agents run
+# commands. Nobody uses zsh interactively here; the login shell is fish.
 #
 # vim: set filetype=sh :
+
+# Agents write commands for bash. zsh drops the whole command on an unmatched
+# wildcard (`rg x --include=*.ts`) or a word starting with = (`echo === a`);
+# pass both through as written.
+setopt no_nomatch no_equals
 
 # turbo
 # One filesystem cache shared by every checkout and worktree on this machine.

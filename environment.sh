@@ -16,11 +16,6 @@ if [ -f ~/.dot/system_environment.sh ]; then
   source ~/.dot/system_environment.sh
 fi
 
-# ---------------
-# Startup Message
-# ---------------
-hostname
-
 # Disable automatic upgrade of Homebrew packages
 export HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
 
