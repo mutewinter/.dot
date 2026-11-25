@@ -31,6 +31,21 @@ defaults write com.apple.dock tilesize -int 57
 defaults write com.apple.dock mineffect -string scale
 defaults write com.apple.dock show-recents -bool false
 defaults write com.apple.dock mru-spaces -bool false
+# The Dock shows running apps. The only pinned app is the Apps launcher, the
+# fallback way to open apps when Raycast isn't running.
+dock=$(mktemp)
+defaults export com.apple.dock "$dock"
+i=0
+while /usr/libexec/PlistBuddy -c "Print :persistent-apps:$i" "$dock" >/dev/null 2>&1; do
+  id=$(/usr/libexec/PlistBuddy -c "Print :persistent-apps:$i:tile-data:bundle-identifier" "$dock" 2>/dev/null || true)
+  if [ "$id" = com.apple.apps.launcher ]; then
+    i=$((i + 1))
+  else
+    /usr/libexec/PlistBuddy -c "Delete :persistent-apps:$i" "$dock"
+  fi
+done
+defaults import com.apple.dock "$dock"
+rm -f "$dock"
 
 # Finder
 defaults write com.apple.finder FXPreferredViewStyle -string Nlsv
