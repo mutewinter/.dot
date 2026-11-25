@@ -32,3 +32,9 @@ end
 set -gx TURBO_CACHE_DIR "$HOME/.cache/turbo"
 # turbo end
 
+# claude
+# Lets bypass mode run rm/rmdir on critical paths (/, ~, mounted drives) with no
+# prompt. Claude Code reads this only from the launch environment, never from
+# settings.json's env block.
+set -gx CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS 1
+# claude end
