@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# commit-paths -F <message-file> <path>...
+# Commits only the named paths, through a private index, so whatever another
+# session has staged in the shared index stays out of the commit. <path>=<copy>
+# commits <copy>'s contents as <path> (part of a file's edits). A path missing
+# from disk is committed as deleted. Moves the branch only if HEAD has not moved
+# since it started, so it never undoes a commit another session made meanwhile.
+# Signs when commit.gpgsign is true. Hooks do not run (git commit-tree).
+set -euo pipefail
+die() { echo "commit-paths: $*" >&2; exit 1; }
+[[ "${1:-}" == -F && -n "${2:-}" ]] || die "usage: commit-paths -F <message-file> <path>[=<copy>]..."
+msg=$2; shift 2
+[[ -f "$msg" ]] || die "no message file: $msg"
+(( $# )) || die "name at least one path"
+top=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
+# A path as the repo names it, from one relative to here.
+repo_path() { local d; d=$(cd "$(dirname "$1")" && pwd -P) || die "no folder for $1"; d="$d/$(basename "$1")"; echo "${d#"$top"/}"; }
+base=$(git rev-parse HEAD)
+dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+export GIT_INDEX_FILE=$dir/index
+git read-tree "$base"
+paths=()
+for arg in "$@"; do
+  if [[ "$arg" == *=* ]]; then
+    p=${arg%%=*}; copy=${arg#*=}
+    [[ -f "$copy" ]] || die "no copy: $copy"
+    mode=$(git ls-files -s -- "$p" | awk '{print $1; exit}'); mode=${mode:-100644}
+    git update-index --add --cacheinfo "$mode,$(git hash-object -w -- "$copy"),$(repo_path "$p")"
+  elif [[ -e "$arg" ]]; then
+    git update-index --add -- "$arg"
+  else
+    git update-index --force-remove -- "$arg"
+  fi
+  paths+=("${arg%%=*}")
+done
+changed=$(git diff --cached --name-only "$base")
+[[ -n "$changed" ]] || die "nothing to commit in the named paths"
+sign=(); [[ "$(git config --bool commit.gpgsign || true)" == true ]] && sign=(-S)
+commit=$(git commit-tree "${sign[@]}" "$(git write-tree)" -p "$base" -F "$msg")
+git update-ref HEAD "$commit" "$base" 2>/dev/null || die "HEAD moved while committing; run it again"
+unset GIT_INDEX_FILE
+git reset -q -- "${paths[@]}" 2>/dev/null || true
+echo "commit: $(git log -1 --format='%h %s' "$commit")"
+echo "$changed" | sed 's/^/  /'
