@@ -18,3 +18,5 @@ setopt no_nomatch no_equals
 export TURBO_CACHE_DIR="$HOME/.cache/turbo"
 # turbo end
 
+# Settings for this machine only, such as paths on its external drives.
+[ -f "$HOME/.zshenv.local" ] && . "$HOME/.zshenv.local"
