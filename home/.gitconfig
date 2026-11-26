@@ -48,3 +48,5 @@
 	prune = true
 [push]
 	autoSetupRemote = true
+[instrument]
+	contact = off
