@@ -1,5 +1,9 @@
 {
   "cleanupPeriodDays": 36500,
+  "env": {
+    "AGENT_BROWSER_IDLE_TIMEOUT_MS": "600000",
+    "CLAUDE_CODE_SHELL": "/opt/homebrew/bin/bash"
+  },
   "attribution": {
     "commit": "",
     "pr": ""
@@ -59,8 +63,13 @@
       "Bash(realpath *)",
       "Bash(date *)"
     ],
+    "deny": [
+      "mcp__claude-artifacts",
+      "mcp__claude_ai_Claude_Docs"
+    ],
     "defaultMode": "bypassPermissions"
   },
+  "model": "opus",
   "skillOverrides": {
     "ai-sdk": "name-only",
     "explain-diff-html": "name-only",
@@ -123,7 +132,17 @@
     "anthropic-skills:skill-creator": "name-only",
     "anthropic-skills:xlsx": "name-only",
     "prefix-conflict-demo": "off",
-    "no-ai-slop": "name-only"
+    "no-ai-slop": "name-only",
+    "schedule": "off",
+    "plugin-authoring": "off",
+    "herdr-gpui-browser": "off",
+    "typescript-result": "name-only",
+    "bug-picture": "user-invocable-only",
+    "test-studio-on-linux": "name-only",
+    "find-ui-changes": "name-only",
+    "chat-database-query": "name-only",
+    "studio-dev-logs": "name-only",
+    "session-transcript": "name-only"
   },
   "hooks": {
     "SessionStart": [
@@ -134,6 +153,18 @@
             "type": "command",
             "command": "bash \"$HOME/.claude/hooks/herdr-agent-state.sh\" session",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/hooks/rg-replace-guard.py\"",
+            "timeout": 5
           }
         ]
       }
@@ -160,29 +191,6 @@
           }
         ]
       }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.claude/hooks/rg-replace-guard.py\"",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "WorktreeCreate": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$HOME/.claude/hooks/worktree-on-t7.sh\"",
-            "timeout": 120
-          }
-        ]
-      }
     ]
   },
   "enableWorkflows": true,
@@ -190,22 +198,17 @@
     "linear@claude-plugins-official": true,
     "figma@claude-plugins-official": false,
     "slack@anthropic-plugin-directory": true,
-    "notion@anthropic-plugin-directory": true
-  },
-  "effortLevel": "xhigh",
-  "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "medium",
-      "autoCompactWindow": 400000
-    },
-    "claude-fable-5-1": {
-      "effortLevel": "medium"
-    }
+    "notion@anthropic-plugin-directory": false
   },
   "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "theme": "dark",
   "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "autoCompactWindow": 400000
+    }
+  }
 }

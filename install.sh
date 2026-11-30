@@ -137,21 +137,21 @@ symlink "$DOT/herdr/sounds" "$HOME/.config/herdr/sounds"
 
 # The SessionStart hooks that report agent sessions to Herdr run scripts Herdr
 # generates and owns, so they aren't in this repo. Reinstalling writes them back.
-# Herdr only recognizes its Claude hook by absolute path, so it registers a
-# second copy beside the committed $HOME one on every run; that copy is dropped,
-# written through the settings symlink so the link survives.
+# Herdr also registers its Claude hook a second time by absolute path; the
+# settings merge below puts back the committed $HOME one alone.
 if command -v herdr &>/dev/null; then
-  if [ -d "$HOME/.claude" ]; then
-    herdr integration install claude
-    claude_settings="$HOME/.claude/settings.json"
-    deduped="$(jq --indent 2 '
-      if .hooks.SessionStart then
-        .hooks.SessionStart |= map(select(any(.hooks[].command;
-          contains("herdr-agent-state.sh") and (contains("$HOME") | not)) | not))
-      else . end' "$claude_settings")"
-    printf '%s\n' "$deduped" > "$claude_settings"
-  fi
+  [ -d "$HOME/.claude" ] && herdr integration install claude
   [ -d "$HOME/.codex" ] && herdr integration install codex
+fi
+
+# Claude settings: this repo's claude/settings.json, then the private folder's
+# shared and per-machine layers, merged into a real file (merge-settings.sh says
+# why and how). Hooks a private layer names live in the private folder too.
+if [ -d "$HOME/.claude" ]; then
+  "$DOT/claude/merge-settings.sh"
+  for hook in "$DOT_PRIVATE"/claude/hooks/*; do
+    [ -e "$hook" ] && symlink "$hook" "$HOME/.claude/hooks/$(basename "$hook")"
+  done
 fi
 
 # SSH hosts shared by every machine live in the private folder; each machine's
