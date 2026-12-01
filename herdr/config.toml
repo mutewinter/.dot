@@ -44,6 +44,23 @@ command = "lazygit"
 width = "95%"
 height = "95%"
 
+# Quit the agent, run its self-update, and resume the same session, from the
+# restart-agents plugin (`herdr plugin install aliaksandr-haurylau-godel/herdr-restart-agents`).
+# The plugin suggests prefix+r and prefix+shift+r, which are Herdr's resize_mode
+# and reload_config. The all-panes variant opens a checklist and skips agents
+# that are working or blocked.
+[[keys.command]]
+key = "prefix+u"
+type = "plugin_action"
+command = "restart-agents.restart-current-update"
+description = "update and restart agent in focused pane"
+
+[[keys.command]]
+key = "prefix+shift+u"
+type = "plugin_action"
+command = "restart-agents.restart-all-update"
+description = "update and restart all agents"
+
 [theme]
 # Inherit the outer terminal's palette so panes match the jellybeans colors
 # in ../ghostty/config rather than shipping a second palette.
