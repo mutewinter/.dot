@@ -2,6 +2,9 @@
 abbr v $EDITOR
 abbr vim $EDITOR
 
+# Claude Code
+abbr c claude
+
 # Codex CLI
 alias codex='codex --dangerously-bypass-approvals-and-sandbox'
 
