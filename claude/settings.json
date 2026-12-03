@@ -136,6 +136,8 @@
     "schedule": "off",
     "plugin-authoring": "off",
     "herdr-gpui-browser": "off",
+    "herdr-automations": "off",
+    "herdr-mods": "off",
     "typescript-result": "name-only",
     "bug-picture": "user-invocable-only",
     "test-studio-on-linux": "name-only",
