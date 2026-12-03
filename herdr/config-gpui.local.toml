@@ -1,0 +1,42 @@
+# Herdr UI overrides. Saved changes reload automatically.
+# Unset keys inherit config-gpui.toml; tables merge key by key.
+
+# New installs start with the roomy rounded sidebar. Remove this line for
+# the managed default, or pick another layout listed in config-gpui.toml.
+layout = "comfortable-rounded"
+agent_checkpoints = true
+theme = "Jellybeans"
+status_icons = "solid"
+show_listening_ports = false
+confirm_close_pane = false
+contrast = "standard"
+edge_rail = true
+remove_merged_worktrees = true
+
+[backdrop]
+opacity = 1.0
+
+[usage]
+show = true
+
+[status_bar]
+theme = "hidden"
+keep_awake = false
+shortcuts = "hidden"
+report_issue = "hidden"
+
+[sidebar]
+select = "row"
+activity_bar = false
+
+[edge_light]
+width = 1
+trail = 5
+color = "#000000"
+
+[tab_labels]
+agent_title = true
+
+[chat]
+launcher = "off"
+layout = "timeline"

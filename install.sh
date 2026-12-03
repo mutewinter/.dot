@@ -134,6 +134,9 @@ symlink "$DOT/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 # Herdr resolves relative sound paths from the real ~/.config/herdr, not through
 # the config symlink, so the sounds directory needs its own link.
 symlink "$DOT/herdr/sounds" "$HOME/.config/herdr/sounds"
+# Sheprd's own settings. Its other file there, config-gpui.toml, is defaults it
+# rewrites on each launch. Saves from the app write through the link.
+symlink "$DOT/herdr/config-gpui.local.toml" "$HOME/.config/herdr/config-gpui.local.toml"
 
 # The SessionStart hooks that report agent sessions to Herdr run scripts Herdr
 # generates and owns, so they aren't in this repo. Reinstalling writes them back.
