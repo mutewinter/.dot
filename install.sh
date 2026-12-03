@@ -235,6 +235,18 @@ defaults write -g NSUserKeyEquivalents -dict-add "Save as PDF…" "@p"
 # Typing, Dock, Finder, and trackpad settings
 "$DOT/macos/defaults.sh"
 
+# Touch ID for sudo. sudo_local is the include macOS keeps across updates.
+# pam_reattach lets Touch ID reach the GUI session from inside a multiplexer
+# (tmux, herdr); its line is left out until brew bundle installs it, since a
+# missing module would break sudo.
+sudo_local="auth       sufficient     pam_tid.so"
+reattach="$(brew --prefix 2>/dev/null)/lib/pam/pam_reattach.so"
+[ -f "$reattach" ] && sudo_local="auth       optional       $reattach ignore_ssh$NL$sudo_local"
+if [ "$(cat /etc/pam.d/sudo_local 2>/dev/null)" != "$sudo_local" ]; then
+  echo "sudo: enabling Touch ID (asks for your password once)"
+  printf '%s\n' "$sudo_local" | sudo tee /etc/pam.d/sudo_local >/dev/null
+fi
+
 # Stay awake on power so agents keep running behind a locked screen: the
 # screen saver locks it at 29 minutes, the display sleeps a minute later as a
 # warning, and the system never sleeps. Laptops keep their own screen saver

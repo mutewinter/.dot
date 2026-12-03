@@ -28,6 +28,7 @@ brew "hunk"
 brew "lazygit"
 brew "mas" # mas lines below
 brew "neovim"
+brew "pam-reattach" # install.sh, Touch ID for sudo inside tmux and herdr
 brew "stow" # install.sh
 brew "tree-sitter-cli" # nvim-treesitter parser builds
 
