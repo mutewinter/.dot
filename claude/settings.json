@@ -212,5 +212,6 @@
     "claude-opus-5-5": {
       "autoCompactWindow": "auto"
     }
-  }
+  },
+  "outputStyle": "Closing block"
 }

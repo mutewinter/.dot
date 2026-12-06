@@ -189,6 +189,8 @@ symlink "$DOT/raycast/focus-electron.applescript" "$HOME/Documents/Raycast/focus
 # AGENTS.md chain
 symlink "$DOT/_AGENTS.md" "$HOME/.agents/AGENTS.md"
 [ -d "$HOME/.claude" ]        && symlink "$HOME/.agents/AGENTS.md" "$HOME/.claude/CLAUDE.md"
+# Rules for the main session only: an output style never reaches a subagent
+[ -d "$HOME/.claude" ]        && symlink "$DOT/claude/output-styles" "$HOME/.claude/output-styles"
 [ -d "$HOME/.cursor/rules" ]  && symlink "$HOME/.agents/AGENTS.md" "$HOME/.cursor/rules/personal.mdc"
 [ -d "$HOME/.codex" ]         && symlink "$HOME/.agents/AGENTS.md" "$HOME/.codex/AGENTS.md"
 
