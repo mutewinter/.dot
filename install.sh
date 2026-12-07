@@ -91,6 +91,13 @@ if [ ! -x "$HOME/.local/bin/pnpm-shell-completion" ]; then
   echo "pnpm-shell-completion: installed binary"
 fi
 
+# agent-browser: the instrument-page and wireframe skills check pages with it
+# from any folder. Pinned to the version Instrument's app ships.
+if command -v pnpm &>/dev/null && ! command -v agent-browser &>/dev/null; then
+  pnpm add -g agent-browser@0.45.0 >/dev/null
+  echo "agent-browser: installed"
+fi
+
 # Lazygit
 symlink "$DOT/lazygit/config.yml" "$HOME/Library/Application Support/lazygit/config.yml"
 
