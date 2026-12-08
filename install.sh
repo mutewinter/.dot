@@ -157,6 +157,7 @@ symlink "$DOT/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 # Herdr resolves relative sound paths from the real ~/.config/herdr, not through
 # the config symlink, so the sounds directory needs its own link.
 symlink "$DOT/herdr/sounds" "$HOME/.config/herdr/sounds"
+symlink "$DOT/herdr/system-load.sh" "$HOME/.config/herdr/system-load.sh"
 # Sheprd's own settings. Its other file there, config-gpui.toml, is defaults it
 # rewrites on each launch. Saves from the app write through the link.
 symlink "$DOT/herdr/config-gpui.local.toml" "$HOME/.config/herdr/config-gpui.local.toml"
@@ -170,6 +171,11 @@ if command -v herdr &>/dev/null; then
   [ -d "$HOME/.codex" ] && herdr integration install codex
   # Ctrl+click on an Instrument link opens it in the app with no browser tab.
   herdr plugin link "$DOT/herdr/plugins/instrument-links" >/dev/null
+  # Tabs are named after what runs in them, agent status first. The plugin reads
+  # its settings from its own config directory, not Herdr's.
+  herdr plugin list 2>/dev/null | grep -q 'herdr\.auto-title' ||
+    herdr plugin install kryptamine/herdr-auto-title --ref stable --yes >/dev/null
+  symlink "$DOT/herdr/auto-title.env" "$HOME/.config/herdr-auto-title/config.env"
 fi
 
 # Claude settings: this repo's claude/settings.json, then the private folder's

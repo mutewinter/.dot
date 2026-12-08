@@ -70,15 +70,25 @@ name = "terminal"
 accent = "#97bedc"
 
 [ui]
+# Distinct glyphs per agent state instead of colored dots, so state reads
+# without telling close colors apart.
+status_indicators = "symbols"
+
 # One agent per tab is the layout here, so a name prompt on every prefix+c is
 # friction. Tabs fall back to generated numbers, and the agent rows below carry
 # Claude's own session title anyway.
 prompt_new_tab_name = false
 
-# Only the zoom flag sits at the right edge of the tab bar. The clock and
-# hostname went back to the tabs, which need the width more than a second copy
-# of what the menu bar already shows.
-tab_bar_right = [{ type = "zoom" }]
+# The right edge of the tab bar holds system load and the zoom flag. The clock
+# and hostname went back to the tabs, which need the width more than a second
+# copy of what the menu bar already shows.
+#
+# The load entry refreshes every five seconds on the Herdr server, so its
+# sparkline spans the last fifty seconds.
+tab_bar_right = [
+  { type = "command", interval_seconds = 5, command = "$HOME/.config/herdr/system-load.sh" },
+  { type = "zoom" },
+]
 
 # Claude Code and Codex both write a session summary to the terminal title, so
 # it leads the row and the space follows it. The tab token is left out because
