@@ -180,6 +180,7 @@ if [ -d "$HOME/.claude" ]; then
   for hook in "$DOT_PRIVATE"/claude/hooks/*; do
     [ -e "$hook" ] && symlink "$hook" "$HOME/.claude/hooks/$(basename "$hook")"
   done
+  symlink "$DOT/claude/statusline.sh" "$HOME/.claude/statusline.sh"
 fi
 
 # SSH hosts shared by every machine live in the private folder; each machine's

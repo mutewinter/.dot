@@ -213,5 +213,9 @@
       "autoCompactWindow": "auto"
     }
   },
+  "statusLine": {
+    "type": "command",
+    "command": "bash \"$HOME/.claude/statusline.sh\""
+  },
   "outputStyle": "Closing block"
 }
