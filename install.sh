@@ -168,6 +168,8 @@ symlink "$DOT/herdr/config-gpui.local.toml" "$HOME/.config/herdr/config-gpui.loc
 if command -v herdr &>/dev/null; then
   [ -d "$HOME/.claude" ] && herdr integration install claude
   [ -d "$HOME/.codex" ] && herdr integration install codex
+  # Ctrl+click on an Instrument link opens it in the app with no browser tab.
+  herdr plugin link "$DOT/herdr/plugins/instrument-links" >/dev/null
 fi
 
 # Claude settings: this repo's claude/settings.json, then the private folder's

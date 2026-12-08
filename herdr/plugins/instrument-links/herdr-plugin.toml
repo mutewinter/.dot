@@ -1,0 +1,27 @@
+id = "instrument-links"
+name = "Instrument links"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Open Instrument links straight in the app, with no browser tab"
+platforms = ["macos"]
+
+[[actions]]
+id = "open"
+title = "Open in Instrument"
+contexts = ["global"]
+command = ["node", "open-link.mjs"]
+
+# Herdr opens only http(s) links itself, so instrument:// needs this handler.
+[[link_handlers]]
+id = "app-link"
+title = "Open in Instrument"
+pattern = "^instrument://"
+action = "open"
+
+# The website's open page would hand the link to the app and leave its tab
+# behind; this hands it over directly.
+[[link_handlers]]
+id = "web-link"
+title = "Open in Instrument"
+pattern = "^https://(www\\.)?instrument\\.work/open#"
+action = "open"
