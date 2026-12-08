@@ -26,6 +26,12 @@ font-style-bold = Semibold
 font-style-italic = Italic
 font-size = 15
 
+# Herdr's agent status glyphs (× ◐ ✓ ○ in the sidebar, ◉ ● from the auto-title
+# plugin's tab titles) are fixed characters with no size setting, and the main
+# font draws them small. Hiragino Sans draws the same shapes about half again
+# as large. The map applies wherever these characters appear, not just in Herdr.
+font-codepoint-map = U+00D7,U+25D0,U+2713,U+25CB,U+25C9,U+25CF=Hiragino Sans
+
 window-width = 80
 window-height = 24
 window-decoration = true
