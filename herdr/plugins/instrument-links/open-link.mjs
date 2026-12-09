@@ -8,7 +8,10 @@ import { spawnSync } from "node:child_process";
 const PROTOCOL = "instrument";
 const WEB_OPEN = /^https:\/\/(?:www\.)?instrument\.work\/open#/i;
 const APP_ADDRESS = /^(?:app|screen|settings|skill)\/[\w.:-]+$/;
-const TAB_VALUE = /^(?:\/|https?:\/\/|instrument:\/\/)/i;
+const TAB_VALUE = /^(?:\/|~(?:\/|$)|https?:\/\/|instrument:\/\/)/i;
+// A path from the home folder: `~` alone or followed by `/`. `~user` is not one.
+const FROM_HOME = /^~(?:\/|$)/;
+const isPath = (value) => value.startsWith("/") || FROM_HOME.test(value);
 
 function decodeFormValue(value) {
   try {
@@ -26,12 +29,14 @@ function decodeSegments(path) {
   }
 }
 
-const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
+// A path from home takes the slash an absolute one starts with: `file/~/…`.
+const encodePath = (path) =>
+  (FROM_HOME.test(path) ? `/${path}` : path).split("/").map(encodeURIComponent).join("/");
 
 /** The app link an instrument.work/open fragment names, or undefined. */
 export function appLinkForFragment(fragment) {
   if (APP_ADDRESS.test(fragment)) return `${PROTOCOL}://${fragment}`;
-  if (fragment.startsWith("/")) {
+  if (isPath(fragment)) {
     const path = decodeSegments(fragment);
     return path === undefined ? undefined : `${PROTOCOL}://file${encodePath(path)}`;
   }
@@ -64,7 +69,7 @@ export function appLinkForFragment(fragment) {
   }
   if (pages.length > 0 || tabs.length === 0) return undefined;
   const [only] = tabs;
-  if (tabs.length === 1 && only.side === "path" && only.value.startsWith("/") && Object.keys(place).length === 0) {
+  if (tabs.length === 1 && only.side === "path" && isPath(only.value) && Object.keys(place).length === 0) {
     return `${PROTOCOL}://file${encodePath(only.value)}`;
   }
   const query = [
