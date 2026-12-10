@@ -27,30 +27,9 @@ if [[ -n "$limits" ]]; then
   tmp=$(mktemp "$cache/.$key.XXXXXX") && printf '%s\n' "$limits" > "$tmp" && mv "$tmp" "$cache/$key.json"
 fi
 
-shopt -s nullglob
-saved=("$cache"/*.json)
-jq -rn --arg key "$key" --argjson now "$(date +%s)" --slurpfile settings <(cat "$accounts" 2> /dev/null || echo '{}') '
-  def usage($w; $label):
-    if $w == null then empty
-    elif ($w.resets_at // 0) < $now and $w.resets_at != null then "\($label) 0%"
-    else "\($label) \($w.used_percentage | round)%" end;
-  def setting($k): $settings[0][$k] // {};
-  def name($k): setting($k).name // $k;
-  def numbers($limits): [usage($limits.five_hour; "5h"), usage($limits.seven_day; "7d")] | join(" ");
-  def color($k): {pill: 240, text: 250} + setting($k);
-  def tag($k):
-    if $k == $key then "\u001b[1;97;48;5;\(color($k).pill)m \(name($k)) \u001b[0m"
-    else "\u001b[38;5;\(color($k).text)m\(name($k))\u001b[39m" end;
-  [inputs | {key: (input_filename | split("/") | last | rtrimstr(".json")), limits: .}]
-  | if any(.key == $key) then . else . + [{key: $key, limits: {}}] end
-  | sort_by(.key)
-  | map(tag(.key) + (numbers(.limits) | if . == "" then "" else " " + . end))
-  | join(" · ")
-' "${saved[@]}" | tr -d '\n'
-
 # CI a background task of this session is waiting on (a repo's
 # `scripts/ci-state.ts --after <sha>`), so the session isn't closed before it
-# reports: "⏳ CI 8ef6deb9b 6m".
+# reports, ahead of the usage: "⏳ CI 8ef6deb9b 6m · ".
 ps -axo pid=,ppid=,etime=,args= | awk -v self=$$ '
   function minutes(t,   p, n) {
     n = split(t, p, /[-:]/)
@@ -71,7 +50,27 @@ ps -axo pid=,ppid=,etime=,args= | awk -v self=$$ '
     if (name[session] != "claude") exit
     for (pid in watch) {
       for (p = pid; p > 1 && p != session; p = parent[p]) {}
-      if (p == session) printf " · ⏳ CI %s %dm", substr(watch[pid], 1, 9), waited[pid]
+      if (p == session) printf "⏳ CI %s %dm · ", substr(watch[pid], 1, 9), waited[pid]
     }
   }'
-echo
+
+shopt -s nullglob
+saved=("$cache"/*.json)
+jq -rn --arg key "$key" --argjson now "$(date +%s)" --slurpfile settings <(cat "$accounts" 2> /dev/null || echo '{}') '
+  def usage($w; $label):
+    if $w == null then empty
+    elif ($w.resets_at // 0) < $now and $w.resets_at != null then "\($label) 0%"
+    else "\($label) \($w.used_percentage | round)%" end;
+  def setting($k): $settings[0][$k] // {};
+  def name($k): setting($k).name // $k;
+  def numbers($limits): [usage($limits.five_hour; "5h"), usage($limits.seven_day; "7d")] | join(" ");
+  def color($k): {pill: 240, text: 250} + setting($k);
+  def tag($k):
+    if $k == $key then "\u001b[1;97;48;5;\(color($k).pill)m \(name($k)) \u001b[0m"
+    else "\u001b[38;5;\(color($k).text)m\(name($k))\u001b[39m" end;
+  [inputs | {key: (input_filename | split("/") | last | rtrimstr(".json")), limits: .}]
+  | if any(.key == $key) then . else . + [{key: $key, limits: {}}] end
+  | sort_by(.key)
+  | map(tag(.key) + (numbers(.limits) | if . == "" then "" else " " + . end))
+  | join(" · ")
+' "${saved[@]}"
