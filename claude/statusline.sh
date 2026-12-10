@@ -46,4 +46,32 @@ jq -rn --arg key "$key" --argjson now "$(date +%s)" --slurpfile settings <(cat "
   | sort_by(.key)
   | map(tag(.key) + (numbers(.limits) | if . == "" then "" else " " + . end))
   | join(" · ")
-' "${saved[@]}"
+' "${saved[@]}" | tr -d '\n'
+
+# CI a background task of this session is waiting on (a repo's
+# `scripts/ci-state.ts --after <sha>`), so the session isn't closed before it
+# reports: "⏳ CI 8ef6deb9b 6m".
+ps -axo pid=,ppid=,etime=,args= | awk -v self=$$ '
+  function minutes(t,   p, n) {
+    n = split(t, p, /[-:]/)
+    return n == 4 ? p[1] * 1440 + p[2] * 60 + p[3] : n == 3 ? p[1] * 60 + p[2] : p[1] + 0
+  }
+  {
+    parent[$1] = $2
+    split($4, word, "/")
+    name[$1] = word[length(word)]
+    if (name[$1] == "node" && $0 ~ /ci-state\.ts .*--after /) {
+      watch[$1] = $NF
+      waited[$1] = minutes($3)
+    }
+  }
+  END {
+    session = self
+    while (session > 1 && name[session] != "claude") session = parent[session]
+    if (name[session] != "claude") exit
+    for (pid in watch) {
+      for (p = pid; p > 1 && p != session; p = parent[p]) {}
+      if (p == session) printf " · ⏳ CI %s %dm", substr(watch[pid], 1, 9), waited[pid]
+    }
+  }'
+echo
