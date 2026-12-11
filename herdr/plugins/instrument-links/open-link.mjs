@@ -4,6 +4,8 @@
 // read opens in the browser as usual.
 // `node open-link.mjs <url>` prints the app link instead of opening it.
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const PROTOCOL = "instrument";
 const WEB_OPEN = /^https:\/\/(?:www\.)?instrument\.work\/open#/i;
@@ -87,12 +89,45 @@ export function appLinkFor(url) {
   return match ? appLinkForFragment(url.slice(match[0].length)) : undefined;
 }
 
+// Herdr runs this on the machine that owns the pane, even when the click came
+// from a client attached over SSH, and doesn't say which client clicked. A
+// click at this Mac resets its keyboard and mouse idle time, so an idle Mac
+// means the click came from elsewhere: the link opens on the SSH host named in
+// `remote-host` in the plugin's config directory, when that file exists.
+const IDLE_SECONDS = 3;
+
+function idleSeconds() {
+  const out = spawnSync("ioreg", ["-c", "IOHIDSystem", "-d", "4"], { encoding: "utf8" }).stdout ?? "";
+  const match = /"HIDIdleTime" = (\d+)/.exec(out);
+  return match ? Number(match[1]) / 1e9 : 0;
+}
+
+function remoteHost() {
+  const dir = process.env.HERDR_PLUGIN_CONFIG_DIR;
+  if (!dir) return undefined;
+  try {
+    return readFileSync(join(dir, "remote-host"), "utf8").trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const shellQuote = (value) => `'${value.replaceAll("'", `'\\''`)}'`;
+
+function open(target, host) {
+  const command = host
+    ? ["ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, `/usr/bin/open ${shellQuote(target)}`]]
+    : ["open", [target]];
+  return spawnSync(...command).status === 0;
+}
+
 const printOnly = process.argv[2];
 const url = printOnly ?? process.env.HERDR_PLUGIN_CLICKED_URL ?? "";
 const link = appLinkFor(url);
 if (printOnly !== undefined) {
   console.log(link ?? "(opens in the browser)");
 } else if (url) {
-  const opened = link !== undefined && spawnSync("open", [link]).status === 0;
-  if (!opened) spawnSync("open", [url]);
+  const host = idleSeconds() > IDLE_SECONDS ? remoteHost() : undefined;
+  const target = link ?? url;
+  if (!(host && open(target, host)) && !open(target)) open(url);
 }
