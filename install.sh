@@ -175,6 +175,12 @@ if command -v herdr &>/dev/null; then
   # its settings from its own config directory, not Herdr's.
   herdr plugin list 2>/dev/null | grep -q 'herdr\.auto-title' ||
     herdr plugin install kryptamine/herdr-auto-title --ref stable --yes >/dev/null
+  # prefix+u and prefix+shift+u in config.toml restart agents through this one.
+  herdr plugin list 2>/dev/null | grep -q '^- restart-agents ' ||
+    herdr plugin install aliaksandr-haurylau-godel/herdr-restart-agents \
+      --ref 81e2c99079bc94ab0b2000ad5169d825911c8e62 --yes >/dev/null
+  herdr plugin list 2>/dev/null | grep -q '^- heeler ' ||
+    herdr plugin install ZingerLittleBee/Heeler --ref plugin --yes >/dev/null
   symlink "$DOT/herdr/auto-title.env" "$HOME/.config/herdr-auto-title/config.env"
 fi
 
