@@ -169,6 +169,7 @@ symlink "$DOT/herdr/config-gpui.local.toml" "$HOME/.config/herdr/config-gpui.loc
 if command -v herdr &>/dev/null; then
   [ -d "$HOME/.claude" ] && herdr integration install claude
   [ -d "$HOME/.codex" ] && herdr integration install codex
+  [ -d "$HOME/.gemini" ] && herdr integration install antigravity-cli
   # Ctrl+click on an Instrument link opens it in the app with no browser tab.
   herdr plugin link "$DOT/herdr/plugins/instrument-links" >/dev/null
   # Tabs are named after what runs in them, agent status first. The plugin reads
@@ -231,6 +232,9 @@ symlink "$DOT/_AGENTS.md" "$HOME/.agents/AGENTS.md"
 [ -d "$HOME/.claude" ]        && symlink "$DOT/claude/output-styles" "$HOME/.claude/output-styles"
 [ -d "$HOME/.cursor/rules" ]  && symlink "$HOME/.agents/AGENTS.md" "$HOME/.cursor/rules/personal.mdc"
 [ -d "$HOME/.codex" ]         && symlink "$HOME/.agents/AGENTS.md" "$HOME/.codex/AGENTS.md"
+[ -d "$HOME/.gemini" ]        && symlink "$HOME/.agents/AGENTS.md" "$HOME/.gemini/AGENTS.md"
+# Antigravity subagents read global AGENTS.md too, so a SessionStart hook skips them via rootConversationId
+[ -d "$HOME/.gemini" ]        && symlink "$DOT/antigravity/plugins/closing-block" "$HOME/.gemini/config/plugins/closing-block"
 
 # Skills
 symlink "$DOT/skills" "$HOME/.agents/skills"

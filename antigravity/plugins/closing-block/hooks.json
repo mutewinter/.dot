@@ -1,0 +1,11 @@
+{
+  "closing-block": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./inject.py",
+        "timeout": 5
+      }
+    ]
+  }
+}
