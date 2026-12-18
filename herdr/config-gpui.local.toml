@@ -30,6 +30,7 @@ select = "row"
 activity_bar = false
 
 [edge_light]
+enabled = false
 width = 1
 trail = 5
 color = "#000000"
