@@ -72,7 +72,6 @@
   "model": "opus",
   "skillOverrides": {
     "ai-sdk": "name-only",
-    "explain-diff-html": "name-only",
     "find-skills": "user-invocable-only",
     "framing-doc": "user-invocable-only",
     "grill-with-docs": "user-invocable-only",
