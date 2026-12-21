@@ -261,6 +261,13 @@ sed -e "s|__DOT__|$DOT|g" -e "s|__HOME__|$HOME|g" "$DOT/low-disk/low-disk.plist"
 launchctl bootout "gui/$(id -u)/dot.low-disk" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$agent"
 
+# Daily removal of large files from idle Claude Code sessions' scratch folders.
+agent="$HOME/Library/LaunchAgents/dot.scratch-cleanup.plist"
+mkdir -p "$HOME/Library/LaunchAgents"
+sed -e "s|__DOT__|$DOT|g" -e "s|__HOME__|$HOME|g" "$DOT/scratch-cleanup/scratch-cleanup.plist" > "$agent"
+launchctl bootout "gui/$(id -u)/dot.scratch-cleanup" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$agent"
+
 # Visual answers and wireframes live in iCloud Drive; agents write to ~/<name>.
 pages="$HOME/Library/Mobile Documents/com~apple~CloudDocs/HTML Pages"
 if [ -d "$pages" ]; then
