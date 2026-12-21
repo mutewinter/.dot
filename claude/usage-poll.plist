@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dot.claude-usage-poll</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__DOT__/claude/usage-poll.sh</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/claude-usage-poll.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/claude-usage-poll.log</string>
+</dict>
+</plist>

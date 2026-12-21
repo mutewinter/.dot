@@ -261,6 +261,13 @@ sed -e "s|__DOT__|$DOT|g" -e "s|__HOME__|$HOME|g" "$DOT/low-disk/low-disk.plist"
 launchctl bootout "gui/$(id -u)/dot.low-disk" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$agent"
 
+# Plan usage of every Claude account, fetched every 5 minutes for the status line.
+agent="$HOME/Library/LaunchAgents/dot.claude-usage-poll.plist"
+mkdir -p "$HOME/Library/LaunchAgents"
+sed -e "s|__DOT__|$DOT|g" -e "s|__HOME__|$HOME|g" "$DOT/claude/usage-poll.plist" > "$agent"
+launchctl bootout "gui/$(id -u)/dot.claude-usage-poll" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$agent"
+
 # Daily removal of large files from idle Claude Code sessions' scratch folders.
 agent="$HOME/Library/LaunchAgents/dot.scratch-cleanup.plist"
 mkdir -p "$HOME/Library/LaunchAgents"
