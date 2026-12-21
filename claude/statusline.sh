@@ -24,6 +24,8 @@ accounts="$private/claude/statusline-accounts.json"
 limits=$(jq -c '.rate_limits // empty' <<< "$input")
 if [[ -n "$limits" ]]; then
   mkdir -p "$cache"
+  # Temp files left by a run cut off before its mv.
+  find "$cache" -maxdepth 1 -type f -name '.*' -mmin +1 -delete 2> /dev/null
   tmp=$(mktemp "$cache/.$key.XXXXXX") && printf '%s\n' "$limits" > "$tmp" && mv "$tmp" "$cache/$key.json"
 fi
 
@@ -56,7 +58,11 @@ ps -axo pid=,ppid=,etime=,args= | awk -v self=$$ '
 
 shopt -s nullglob
 saved=("$cache"/*.json)
-jq -rn --arg key "$key" --argjson now "$(date +%s)" --slurpfile settings <(cat "$accounts" 2> /dev/null || echo '{}') '
+# Seconds since each saved file was written, by key, for the age shown after
+# another account's numbers once they are 15 minutes old: "old habit 7d 61% ·3h".
+ages=$(for f in "${saved[@]}"; do k=${f##*/}; printf '%s %s\n' "${k%.json}" "$(stat -f %m "$f")"; done \
+  | jq -Rn --argjson now "$(date +%s)" '[inputs | split(" ") | {key: .[0], value: ($now - (.[1] | tonumber))}] | from_entries')
+jq -rn --arg key "$key" --argjson now "$(date +%s)" --argjson ages "${ages:-{\}}" --slurpfile settings <(cat "$accounts" 2> /dev/null || echo '{}') '
   def usage($w; $label):
     if $w == null then empty
     elif ($w.resets_at // 0) < $now and $w.resets_at != null then "\($label) 0%"
@@ -64,6 +70,13 @@ jq -rn --arg key "$key" --argjson now "$(date +%s)" --slurpfile settings <(cat "
   def setting($k): $settings[0][$k] // {};
   def name($k): setting($k).name // $k;
   def numbers($limits): [usage($limits.five_hour; "5h"), usage($limits.seven_day; "7d")] | join(" ");
+  def age($k):
+    ($ages[$k] // 0) as $s
+    | if $k == $key or $s < 900 then ""
+      elif $s < 3600 then "\($s / 60 | floor)m"
+      elif $s < 172800 then "\($s / 3600 | floor)h"
+      else "\($s / 86400 | floor)d" end
+    | if . == "" then "" else " \u001b[2m·\(.)\u001b[22m" end;
   def color($k): {pill: 240, text: 250} + setting($k);
   def tag($k):
     if $k == $key then "\u001b[1;97;48;5;\(color($k).pill)m \(name($k)) \u001b[0m"
@@ -71,6 +84,6 @@ jq -rn --arg key "$key" --argjson now "$(date +%s)" --slurpfile settings <(cat "
   [inputs | {key: (input_filename | split("/") | last | rtrimstr(".json")), limits: .}]
   | if any(.key == $key) then . else . + [{key: $key, limits: {}}] end
   | sort_by(.key)
-  | map(tag(.key) + (numbers(.limits) | if . == "" then "" else " " + . end))
+  | map(tag(.key) + (numbers(.limits) | if . == "" then "" else " " + . end) + age(.key))
   | join(" · ")
 ' "${saved[@]}"
