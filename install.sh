@@ -254,6 +254,13 @@ if [ -d "$HOME/.claude/skills" ]; then
   done
 fi
 
+# Hourly free-space check that notifies when the internal disk runs low.
+agent="$HOME/Library/LaunchAgents/dot.low-disk.plist"
+mkdir -p "$HOME/Library/LaunchAgents"
+sed -e "s|__DOT__|$DOT|g" -e "s|__HOME__|$HOME|g" "$DOT/low-disk/low-disk.plist" > "$agent"
+launchctl bootout "gui/$(id -u)/dot.low-disk" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$agent"
+
 # Visual answers and wireframes live in iCloud Drive; agents write to ~/<name>.
 pages="$HOME/Library/Mobile Documents/com~apple~CloudDocs/HTML Pages"
 if [ -d "$pages" ]; then
