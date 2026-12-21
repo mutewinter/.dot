@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Lists the decisions every open Claude session in Herdr is waiting on.
+
+Reads the closing block (output-styles/closing-block.md) at the end of each
+session: its flagged items and its "Still open" ones. A session drops off as
+soon as it gets a new message. Reads only; the one thing it changes is which
+pane has focus.
+
+  decisions          pick one in fzf: Enter goes to its pane, Ctrl-R reloads
+  decisions --plain  print the list
+"""
+
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+PROJECTS = os.path.expanduser("~/.claude/projects")
+ITEM = re.compile(r"(?:^|(?<= · ))\W{0,4}(\d+) › (.+?)(?= · \d+ › |$)")
+CLOSING = re.compile(r"^(?:✅|🏁|🚧|⏳|↩️|🚩|\*\*🚩|📌)", re.M)
+DIM, BOLD, YELLOW, RESET = "\033[2m", "\033[1m", "\033[33m", "\033[0m"
+
+
+def herdr_agents():
+    out = subprocess.run(
+        ["herdr", "agent", "list"], capture_output=True, text=True, timeout=10
+    )
+    agents = json.loads(out.stdout)["result"]["agents"]
+    return [a for a in agents if (a.get("agent_session") or {}).get("kind") == "id"]
+
+
+def messages(path):
+    """Yields ("you", time, "") and ("claude", time, text) in order."""
+    with open(path, errors="replace") as lines:
+        for line in lines:
+            if '"assistant"' not in line and '"human"' not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            content = (entry.get("message") or {}).get("content")
+            when = entry.get("timestamp")
+            if entry.get("type") == "assistant" and isinstance(content, list):
+                text = "".join(
+                    part.get("text", "") for part in content if part.get("type") == "text"
+                )
+                if text:
+                    yield "claude", when, text
+            elif (entry.get("origin") or {}).get("kind") == "human":
+                yield "you", when, ""
+
+
+def read_block(text):
+    """The items a reply says are open: {number: (kind, name, detail lines)}."""
+    items, kind, number = {}, None, None
+    for line in text.splitlines():
+        if "🚩" in line and "eeds you" in line:
+            kind, number = "flag", None
+            line = line.split("you:", 1)[1].lstrip("* ") if "you:" in line else ""
+        elif line.startswith("📌"):
+            kind, number, line = "open", None, ""
+        elif re.match(r"(?:🆕|✅|🏁|🚧|⏳|↩️|\| )", line):
+            kind, number = None, None
+        if not kind or not line.strip():
+            continue
+        found = list(ITEM.finditer(line.strip()))
+        if found:
+            for match in found:
+                number = int(match[1])
+                name, _, rest = match[2].partition(":")
+                name = name.strip("* ")
+                items[number] = (kind, name, [rest.strip("* ")] if rest.strip("* ") else [])
+        elif number is not None:
+            items[number][2].append(line.strip())
+    return items
+
+
+def open_items(path):
+    """Items open at the end of a session, and when it stopped to wait."""
+    details, waiting, since = {}, {}, None
+    for who, when, text in messages(path):
+        if who == "you":
+            waiting = {}
+            continue
+        if not CLOSING.search(text):
+            continue
+        block = read_block(text)
+        for number, (kind, name, lines) in block.items():
+            # A reminder line names an item whose full text came earlier.
+            if not lines and details.get(number, ("", []))[0] == name:
+                lines = details[number][1]
+            details[number] = (name, lines)
+            block[number] = (kind, name, lines)
+        waiting, since = block, when
+    return waiting, since
+
+
+def age(when):
+    then = datetime.fromisoformat(when.replace("Z", "+00:00")).timestamp()
+    minutes = int((time.time() - then) / 60)
+    if minutes < 60:
+        return f"{minutes}m"
+    return f"{minutes // 60}h" if minutes < 48 * 60 else f"{minutes // 1440}d"
+
+
+def collect():
+    rows = []
+    for agent in herdr_agents():
+        session = agent["agent_session"]["value"]
+        paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
+        if not paths or agent.get("agent_status") == "working":
+            continue
+        items, since = open_items(max(paths, key=os.path.getmtime))
+        title = agent.get("terminal_title_stripped") or session[:8]
+        for number, (kind, name, lines) in items.items():
+            rows.append((kind != "flag", since, agent["pane_id"], title, number, name, lines))
+    # Flagged items first, the ones that stopped most recently at the top.
+    rows.sort(key=lambda row: row[1], reverse=True)
+    rows.sort(key=lambda row: row[0])
+    return rows
+
+
+def verdict(lines):
+    for line in lines:
+        match = re.search(r"(?:⭐|🛑|⏸️|✋).*", line)
+        if match:
+            return re.split(r"[:,;]", match[0])[0].strip()
+    return ""
+
+
+def table():
+    out = []
+    for pinned, since, pane, title, number, name, lines in collect():
+        shown = f"{DIM}{name}{RESET}" if pinned else f"{BOLD}{name}{RESET}"
+        row = f"{shown}  {YELLOW}{verdict(lines)}{RESET}  {DIM}{title} · {age(since)}{RESET}"
+        detail = "\n\n".join([f"{number} › {name}", *lines, f"{title}, waiting {age(since)}"])
+        out.append("\t".join([pane, json.dumps(detail, ensure_ascii=False), row]))
+    return out
+
+
+def main():
+    if sys.argv[1:] == ["--rows"]:
+        print("\n".join(table()))
+        return
+    if sys.argv[1:] == ["--plain"]:
+        for row in table():
+            print(re.sub(r"\033\[\d+m", "", row.split("\t")[2]))
+        return
+    if sys.argv[1:2] == ["--detail"]:
+        print(json.loads(sys.argv[2]))
+        return
+    me = os.path.realpath(__file__)
+    picked = subprocess.run(
+        [
+            "fzf", "--ansi", "--delimiter=\t", "--with-nth=3", "--no-sort",
+            "--layout=reverse", "--info=inline-right", "--prompt=Decisions › ",
+            "--header=Enter: go to the session   Ctrl-R: reload   Esc: close",
+            f"--preview='{me}' --detail {{2}}", "--preview-window=down,45%,wrap",
+            f"--bind=start,ctrl-r:reload:'{me}' --rows",
+        ],
+        stdout=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL,
+    )
+    if picked.returncode == 0 and picked.stdout.strip():
+        subprocess.run(["herdr", "agent", "focus", picked.stdout.split("\t")[0]], stdout=subprocess.DEVNULL)
+
+
+main()

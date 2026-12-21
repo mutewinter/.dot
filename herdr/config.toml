@@ -44,6 +44,14 @@ command = "lazygit"
 width = "95%"
 height = "95%"
 
+# Every decision an open Claude session is waiting on; Enter goes to its pane.
+[[keys.command]]
+key = "prefix+i"
+type = "popup"
+command = "$HOME/.local/bin/decisions"
+width = "90%"
+height = "85%"
+
 # Quit the agent, run its self-update, and resume the same session, from the
 # restart-agents plugin (`herdr plugin install aliaksandr-haurylau-godel/herdr-restart-agents`).
 # The plugin suggests prefix+r and prefix+shift+r, which are Herdr's resize_mode
