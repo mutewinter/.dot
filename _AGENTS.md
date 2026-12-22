@@ -52,4 +52,5 @@ Other agents may be editing the same repo at the same time.
 - Instrument pages, which is what I mean by "visual answer": write them to `~/visual-answers/`, never into a repo or only a scratchpad, named by the date and then a short identifying name: `2026-10-16-chat-search-over-chat-md.html`.
 - `~/visual-answers/` and `~/wireframes/` sync to all my computers. Being on another computer is not a reason to share a page publicly: give the Open in Instrument link, and share only when I ask for a link.
 - Worktrees: when `$WORKTREE_ROOT` is set, a manual `git worktree add` targets `"$WORKTREE_ROOT/<repo>/<name>"` (quoted: the path may hold spaces), and Claude Code's own worktrees land there through the `WorktreeCreate` hook. Unset, use the tool's default location.
+- Past Claude chats: search `~/.claude/projects` and `~/.claude/older-chats/` (where it exists) before saying one is missing. Finished chats older than 30 days are only in the second; `~/.claude/projects/OLDER-CHATS.md` says how to resume one.
 - Other machines on the home network are reachable over SSH; read `~/Library/Mobile Documents/com~apple~CloudDocs/Dotfiles/agents/hosts.md` before using one.

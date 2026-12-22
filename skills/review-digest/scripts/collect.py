@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -217,6 +218,9 @@ def join_transcripts(commits, roots):
                     del by_subject[subject]
     joined = defaultdict(list)
     for path, items in hits.items():
+        # A chat in both roots is one chat; the first root has the newer copy.
+        if any(path.startswith(f"{root}/") and os.path.exists(os.path.join(roots[0], os.path.relpath(path, root))) for root in roots[1:]):
+            continue
         items.sort()
         last_ask, last_ts, prior_asks = None, None, []
         targets = iter(items)
@@ -314,7 +318,11 @@ def main():
             f["new_exports"] = exports[f["path"]][:40]
     deps = dependency_changes(repo, base, head, files)
 
-    joined = {} if args.no_transcripts else join_transcripts(commits, [args.transcripts])
+    roots = [args.transcripts]
+    older = Path.home() / ".claude/older-chats"
+    if older.exists() and time.time() - int(git(repo, "log", "-1", "--format=%ct", base)) > 30 * 86400:
+        roots.append(str(older))
+    joined = {} if args.no_transcripts else join_transcripts(commits, roots)
     sessions = {}
     for c in commits:
         c["sessions"] = joined.get(c["short"], [])
