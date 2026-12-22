@@ -87,7 +87,7 @@ status_indicators = "symbols"
 # Claude's own session title anyway.
 prompt_new_tab_name = false
 
-# The right edge of the tab bar holds system load and the zoom flag. The clock
+# The right edge of the tab bar holds system load, free disk space and the zoom flag. The clock
 # and hostname went back to the tabs, which need the width more than a second
 # copy of what the menu bar already shows.
 #
