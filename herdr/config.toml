@@ -103,30 +103,36 @@ tab_bar_right = [
   { type = "zoom" },
 ]
 
-# Claude Code and Codex both write a session summary to the terminal title, so
-# it leads the row and the space follows it. The tab token is left out because
+# $row is a colored dot for the state, or the count of waiting decisions, then the
+# session summary Claude Code and Codex write to the terminal title. The agent-tabs
+# plugin sets it (./plugins/agent-tabs). The tab token is left out because
 # prompt_new_tab_name above generates bare numbers, which read like a shortcut
-# and are not one. Herdr drops a row whose tokens all resolve to nothing, so an
-# agent that sets no title costs no height.
+# and are not one.
 #
-# Herdr styles by token kind rather than by row, so the title arrives dim and the
-# space bold; the inline styles swap that emphasis. The title keeps its inherited
-# color, while the space takes a hue so a row scans as title, folder, agent kind
-# rather than as three shades of the same gray. Token styles accept only literal
-# hex, so that one is ../ghostty/config's palette 5 spelled out, the way
-# theme.custom.accent above spells out palette 4. Accent itself is deliberately
-# not reused here: it marks selection, and a row would read as active.
+# The title keeps its inherited color, while the space takes a hue so a row scans
+# as title, folder, agent kind rather than as three shades of the same gray. Token
+# styles accept only literal hex, so that one is ../ghostty/config's palette 5
+# spelled out, the way theme.custom.accent above spells out palette 4. Accent
+# itself is deliberately not reused here: it marks selection, and a row would read
+# as active.
 #
 # Most agents are Claude in the instrument space, so those two values are hidden:
 # an agent with no folder under its title is in instrument, and any other folder
 # or agent kind is spelled out.
 [ui.sidebar.agents]
 rows = [
-  ["state_icon", { token = "$flags", bold = true, dim = false }, { token = "terminal_title_stripped", bold = true, dim = false }],
+  [{ token = "$row", bold = true, dim = false }],
   [
     { token = "workspace", fg = "#c6b6ee", bold = false, dim = false, rules = [{ equals = "instrument", hide = true }] },
     { token = "agent", rules = [{ equals = "claude", hide = true }] },
   ],
+]
+
+# The same dot, then the space's name.
+[ui.sidebar.spaces]
+rows = [
+  ["$row"],
+  ["branch", "git_status"],
 ]
 
 # Too many agents run here for either chime to mean anything: completions land

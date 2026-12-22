@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Names every tab, giving width only to the ones worth reading.
+"""Names every tab, giving width only to the ones worth reading, and every
+sidebar row, with a colored dot for the agent's state in both.
 
   the current tab of its space   run card
   waiting on a decision          🚩cloudk
-  any other agent                ◐use
+  any other agent                🟡use, or usage when idle
   any other shell                its folder
 
-A decision is one the `decisions` script flagged ($flags on the pane). The glyphs
-are the agent's state: ◉ idle, ◐ working, ● blocked, ✓ done.
+A decision is one the `decisions` script flagged ($flags on the pane). The dots are
+emoji because Herdr takes no color for a tab: 🟡 working, 🔴 blocked, 🟢 done.
+Sidebar rows are the $row value of an agent's pane or of a space, dot and name in
+one, since Herdr would put a separator between two values.
 
 Panes get their full title, which Herdr's goto list shows.
 
@@ -24,7 +27,9 @@ import unicodedata
 
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
-GLYPHS = {"idle": "◉", "working": "◐", "blocked": "●", "done": "✓"}
+DOTS = {"working": "🟡", "blocked": "🔴", "done": "🟢"}
+# As wide as a dot. Herdr trims ordinary spaces from the start of a value.
+BLANK = "\u2800\u2800"
 
 
 def herdr(*args):
@@ -52,15 +57,28 @@ def title(pane):
     return " ".join(words) or pane["agent"]
 
 
+def flags(pane):
+    if pane["agent_status"] == "working":
+        return ""
+    return (pane.get("tokens") or {}).get("flags", "")
+
+
 def tab_name(pane, current):
     name = title(pane)
     if current:
         return cut(name, 18)
     if not pane.get("agent"):
         return cut(name, 8)
-    if (pane.get("tokens") or {}).get("flags") and pane["agent_status"] != "working":
+    if flags(pane):
         return "🚩" + cut(name.split()[0], 6)
-    return GLYPHS.get(pane["agent_status"], "◉") + cut(name, 3)
+    dot = DOTS.get(pane["agent_status"], "")
+    return dot + cut(name, 3 if dot else 5)
+
+
+def set_row(kind, key, holder, lead, name):
+    row = f"{lead} {cut(name, 70)}"
+    if (holder.get("tokens") or {}).get("row") != row:
+        herdr(kind, "report-metadata", key, "--source", "agent-tabs", "--token", f"row={row}")
 
 
 def rename_all():
@@ -88,6 +106,14 @@ def rename_all():
         if focused.get(pane["tab_id"]) == pane["pane_id"]:
             tab = next(t for t in snapshot["tabs"] if t["tab_id"] == pane["tab_id"])
             rename("tab", tab["tab_id"], tab["label"], tab_name(pane, tab["tab_id"] in current))
+        if pane.get("agent"):
+            lead = flags(pane) or DOTS.get(pane["agent_status"], BLANK)
+            # The title as the chat has it: an emoji someone put there is theirs.
+            name = pane.get("terminal_title_stripped") or pane["agent"]
+            set_row("pane", pane["pane_id"], pane, lead, name)
+    for space in snapshot["workspaces"]:
+        lead = DOTS.get(space["agent_status"], BLANK)
+        set_row("workspace", space["workspace_id"], space, lead, space["label"])
     with open(f"{STATE}/names.json.new", "w") as stored:
         json.dump(after, stored)
     os.replace(stored.name, f"{STATE}/names.json")
