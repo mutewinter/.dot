@@ -8,6 +8,7 @@ pane has focus.
 
   decisions          pick one in fzf: Enter goes to its pane, Ctrl-R reloads
   decisions --plain  print the list
+  decisions --count  print how many are flagged, or nothing when none are
 """
 
 import glob
@@ -150,6 +151,11 @@ def main():
     if sys.argv[1:] == ["--plain"]:
         for row in table():
             print(re.sub(r"\033\[\d+m", "", row.split("\t")[2]))
+        return
+    if sys.argv[1:] == ["--count"]:
+        flagged = sum(not pinned for pinned, *_ in collect())
+        if flagged:
+            print(f"🚩 {flagged}")
         return
     if sys.argv[1:2] == ["--detail"]:
         print(json.loads(sys.argv[2]))

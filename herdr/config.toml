@@ -93,7 +93,12 @@ prompt_new_tab_name = false
 #
 # The load entry refreshes every five seconds on the Herdr server, so its
 # sparkline spans the last fifty seconds.
+#
+# The flag counts the decisions open Claude sessions are waiting on, the ones
+# prefix+i lists, and is gone when there are none. It rereads each open session's
+# transcript, so it refreshes only every thirty seconds.
 tab_bar_right = [
+  { type = "command", interval_seconds = 30, command = "$HOME/.local/bin/decisions --count" },
   { type = "command", interval_seconds = 5, command = "$HOME/.config/herdr/system-load.sh" },
   { type = "zoom" },
 ]
