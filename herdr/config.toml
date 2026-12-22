@@ -76,6 +76,10 @@ name = "terminal"
 
 [theme.custom]
 accent = "#97bedc"
+# The current row, and navigate mode's cursor row. Herdr's own gray is too close
+# to the gray of an idle agent's title below.
+active_row_bg = "#2e2e2e"
+selection_bg = "#26343f"
 
 [ui]
 # Distinct glyphs per agent state instead of colored dots, so state reads
@@ -125,7 +129,7 @@ rows = [
     { token = "$working", fg = "#fad07a", bold = true, dim = false },
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
-    { token = "$idle", fg = "#7a7a7a", bold = false, dim = false },
+    { token = "$idle", fg = "#949494", bold = false, dim = false },
   ],
   [
     { token = "workspace", fg = "#c6b6ee", bold = false, dim = false, rules = [{ equals = "instrument", hide = true }] },
@@ -141,7 +145,7 @@ rows = [
     { token = "$working", fg = "#fad07a", bold = true, dim = false },
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
-    { token = "$idle", fg = "#7a7a7a", bold = false, dim = false },
+    { token = "$idle", fg = "#949494", bold = false, dim = false },
   ],
   ["branch", "git_status"],
 ]
