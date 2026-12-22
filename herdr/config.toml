@@ -103,35 +103,46 @@ tab_bar_right = [
   { type = "zoom" },
 ]
 
-# $row is a colored dot for the state, or the count of waiting decisions, then the
-# session summary Claude Code and Codex write to the terminal title. The agent-tabs
-# plugin sets it (./plugins/agent-tabs). The tab token is left out because
-# prompt_new_tab_name above generates bare numbers, which read like a shortcut
-# and are not one.
+# A row is the session summary Claude Code and Codex write to the terminal title,
+# colored by the agent's state, which leaves the width an icon would take to the
+# text. The agent-tabs plugin (./plugins/agent-tabs) puts the title in one of these
+# five values and Herdr drops the empty ones; $waiting leads with the count of
+# decisions waiting. The tab token is left out because prompt_new_tab_name above
+# generates bare numbers, which read like a shortcut and are not one.
 #
-# The title keeps its inherited color, while the space takes a hue so a row scans
-# as title, folder, agent kind rather than as three shades of the same gray. Token
-# styles accept only literal hex, so that one is ../ghostty/config's palette 5
-# spelled out, the way theme.custom.accent above spells out palette 4. Accent
-# itself is deliberately not reused here: it marks selection, and a row would read
-# as active.
+# Token styles accept only literal hex, so these are ../ghostty/config's palette 3,
+# 1 and 2 spelled out, and palette 5 for the space, the way theme.custom.accent
+# above spells out palette 4. Accent itself is deliberately not reused here: it
+# marks selection, and a row would read as active.
 #
 # Most agents are Claude in the instrument space, so those two values are hidden:
 # an agent with no folder under its title is in instrument, and any other folder
 # or agent kind is spelled out.
 [ui.sidebar.agents]
 rows = [
-  [{ token = "$row", bold = true, dim = false }],
+  [
+    { token = "$waiting", fg = "#ffffff", bold = true, dim = false },
+    { token = "$working", fg = "#fad07a", bold = true, dim = false },
+    { token = "$blocked", fg = "#e27373", bold = true, dim = false },
+    { token = "$done", fg = "#94b979", bold = true, dim = false },
+    { token = "$idle", fg = "#7a7a7a", bold = false, dim = false },
+  ],
   [
     { token = "workspace", fg = "#c6b6ee", bold = false, dim = false, rules = [{ equals = "instrument", hide = true }] },
     { token = "agent", rules = [{ equals = "claude", hide = true }] },
   ],
 ]
 
-# The same dot, then the space's name.
+# The space's name in the same colors.
 [ui.sidebar.spaces]
 rows = [
-  ["$row"],
+  [
+    { token = "$waiting", fg = "#ffffff", bold = true, dim = false },
+    { token = "$working", fg = "#fad07a", bold = true, dim = false },
+    { token = "$blocked", fg = "#e27373", bold = true, dim = false },
+    { token = "$done", fg = "#94b979", bold = true, dim = false },
+    { token = "$idle", fg = "#7a7a7a", bold = false, dim = false },
+  ],
   ["branch", "git_status"],
 ]
 
