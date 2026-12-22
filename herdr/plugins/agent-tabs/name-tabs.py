@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Names every tab, giving width only to the ones worth reading, and every
-sidebar row by the agent's state.
+"""Names every tab as short as is worth it, and colors every sidebar row by the
+agent's state.
 
-  the current tab of its space   run card
-  waiting on a decision          🚩cloudk
-  any other agent                🟡use, or usage when idle
-  any other shell                its folder
+  waiting on a decision   🚩wi
+  any other agent         🟡us, or usag when idle
+  a shell                 its folder
 
 A decision is one the `decisions` script flagged ($flags on the pane). The dots are
 emoji because Herdr takes no color for a tab: 🟡 working, 🔴 blocked, 🟢 done.
@@ -15,7 +14,7 @@ them. ../../config.toml gives each its color.
 
 Panes get their full title, which Herdr's goto list shows.
 
-Herdr runs this when an agent's state or the current tab changes, and
+Herdr runs this when an agent appears or changes state, and
 `decisions --refresh` every time it sets the flags, which also catches a new
 title or folder. A name given by hand stays until it is cleared.
 """
@@ -29,6 +28,8 @@ import unicodedata
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
 DOTS = {"working": "🟡", "blocked": "🔴", "done": "🟢"}
+# Herdr draws no tab narrower than a name this wide.
+TAB_COLUMNS = 4
 STATES = ("waiting", "working", "blocked", "done", "idle")
 
 
@@ -68,16 +69,11 @@ def flags(pane):
     return (pane.get("tokens") or {}).get("flags", "")
 
 
-def tab_name(pane, current):
-    name = title(pane)
-    if current:
-        return cut(name, 18)
-    if not pane.get("agent"):
-        return cut(name, 8)
-    if flags(pane):
-        return "🚩" + cut(name.split()[0], 6)
-    dot = DOTS.get(pane["agent_status"], "")
-    return dot + cut(name, 3 if dot else 5)
+def tab_name(pane):
+    lead = ""
+    if pane.get("agent"):
+        lead = "🚩" if flags(pane) else DOTS.get(pane["agent_status"], "")
+    return lead + cut(title(pane), TAB_COLUMNS - (2 if lead else 0))
 
 
 def set_title(kind, key, holder, state, name):
@@ -98,7 +94,6 @@ def rename_all():
     except (FileNotFoundError, ValueError):
         before = {}
     snapshot = json.loads(herdr("api", "snapshot").stdout)["result"]["snapshot"]
-    current = {w["active_tab_id"] for w in snapshot["workspaces"]}
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
     after = {}
 
@@ -115,7 +110,7 @@ def rename_all():
         rename("pane", pane["pane_id"], pane.get("label") or "", title(pane))
         if focused.get(pane["tab_id"]) == pane["pane_id"]:
             tab = next(t for t in snapshot["tabs"] if t["tab_id"] == pane["tab_id"])
-            rename("tab", tab["tab_id"], tab["label"], tab_name(pane, tab["tab_id"] in current))
+            rename("tab", tab["tab_id"], tab["label"], tab_name(pane))
         if pane.get("agent"):
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]

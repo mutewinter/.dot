@@ -2,7 +2,7 @@ id = "agent-tabs"
 name = "Agent tabs"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
-description = "Name tabs so all of them fit, with width for the current and flagged ones"
+description = "Keep tab names minimal and color sidebar rows by agent state"
 platforms = ["macos"]
 
 [[startup]]
@@ -14,8 +14,4 @@ command = ["./name-tabs.py"]
 
 [[events]]
 on = "pane.agent_detected"
-command = ["./name-tabs.py"]
-
-[[events]]
-on = "tab.focused"
 command = ["./name-tabs.py"]

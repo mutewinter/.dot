@@ -25,7 +25,7 @@ from collections import Counter
 from datetime import datetime
 
 PROJECTS = os.path.expanduser("~/.claude/projects")
-# Shortens every tab name but the current and flagged ones.
+# Names tabs and sidebar rows by state and flag.
 NAME_TABS = os.path.expanduser("~/.dot/herdr/plugins/agent-tabs/name-tabs.py")
 COUNT = os.path.expanduser("~/.local/state/decisions/count")
 ITEM = re.compile(r"(?:^|(?<= · ))\W{0,4}(\d+) › (.+?)(?= · \d+ › |$)")
