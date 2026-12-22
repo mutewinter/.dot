@@ -3,12 +3,15 @@
 
 Reads the closing block (output-styles/closing-block.md) at the end of each
 session: its flagged items and its "Still open" ones. A session drops off as
-soon as it gets a new message. Reads only; the one thing it changes is which
-pane has focus.
+soon as it gets a new message. Changes nothing in a session: it only moves
+focus and, with --tab-bar, sets the count Herdr's sidebar shows beside a name.
 
   decisions          pick one in fzf: Enter goes to its pane, Ctrl-R reloads
   decisions --plain  print the list
-  decisions --count  print how many are flagged, or nothing when none are
+  decisions --tab-bar  print how many were flagged at the last refresh, or nothing
+                     when none were, and start the next refresh
+  decisions --refresh  store that count, and give each pane its own as the
+                     sidebar's $flags
 """
 
 import glob
@@ -18,9 +21,11 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from datetime import datetime
 
 PROJECTS = os.path.expanduser("~/.claude/projects")
+COUNT = os.path.expanduser("~/.local/state/decisions/count")
 ITEM = re.compile(r"(?:^|(?<= · ))\W{0,4}(\d+) › (.+?)(?= · \d+ › |$)")
 CLOSING = re.compile(r"^(?:✅|🏁|🚧|⏳|↩️|🚩|\*\*🚩|📌)", re.M)
 DIM, BOLD, YELLOW, RESET = "\033[2m", "\033[1m", "\033[33m", "\033[0m"
@@ -109,9 +114,9 @@ def age(when):
     return f"{minutes // 60}h" if minutes < 48 * 60 else f"{minutes // 1440}d"
 
 
-def collect():
+def collect(agents):
     rows = []
-    for agent in herdr_agents():
+    for agent in agents:
         session = agent["agent_session"]["value"]
         paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
         if not paths or agent.get("agent_status") == "working":
@@ -126,6 +131,22 @@ def collect():
     return rows
 
 
+def show_flags(agents, counts):
+    """Sets each pane's $flags; one left unrefreshed expires by itself."""
+    for agent in agents:
+        pane, count = agent["pane_id"], counts[agent["pane_id"]]
+        if count:
+            change = ["--token", f"flags=🚩{count}", "--ttl-ms", "120000"]
+        elif "flags" in (agent.get("tokens") or {}):
+            change = ["--clear-token", "flags"]
+        else:
+            continue
+        subprocess.run(
+            ["herdr", "pane", "report-metadata", pane, "--source", "decisions", *change],
+            stdout=subprocess.DEVNULL, timeout=10,
+        )
+
+
 def verdict(lines):
     for line in lines:
         match = re.search(r"(?:⭐|🛑|⏸️|✋).*", line)
@@ -136,7 +157,7 @@ def verdict(lines):
 
 def table():
     out = []
-    for pinned, since, pane, title, number, name, lines in collect():
+    for pinned, since, pane, title, number, name, lines in collect(herdr_agents()):
         shown = f"{DIM}{name}{RESET}" if pinned else f"{BOLD}{name}{RESET}"
         row = f"{shown}  {YELLOW}{verdict(lines)}{RESET}  {DIM}{title} · {age(since)}{RESET}"
         detail = "\n\n".join([f"{number} › {name}", *lines, f"{title}, waiting {age(since)}"])
@@ -152,10 +173,25 @@ def main():
         for row in table():
             print(re.sub(r"\033\[\d+m", "", row.split("\t")[2]))
         return
-    if sys.argv[1:] == ["--count"]:
-        flagged = sum(not pinned for pinned, *_ in collect())
-        if flagged:
-            print(f"🚩 {flagged}")
+    if sys.argv[1:] == ["--tab-bar"]:
+        # Herdr stops a tab bar command after two seconds, and a refresh can take
+        # longer on a busy machine.
+        subprocess.Popen(
+            [os.path.realpath(__file__), "--refresh"], start_new_session=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if os.path.exists(COUNT) and time.time() - os.path.getmtime(COUNT) < 120:
+            with open(COUNT) as stored:
+                print(stored.read(), end="")
+        return
+    if sys.argv[1:] == ["--refresh"]:
+        agents = herdr_agents()
+        counts = Counter(pane for pinned, _, pane, *_ in collect(agents) if not pinned)
+        os.makedirs(os.path.dirname(COUNT), exist_ok=True)
+        with open(f"{COUNT}.{os.getpid()}", "w") as stored:
+            stored.write(f"🚩 {sum(counts.values())}\n" if counts else "")
+        os.replace(stored.name, COUNT)
+        show_flags(agents, counts)
         return
     if sys.argv[1:2] == ["--detail"]:
         print(json.loads(sys.argv[2]))

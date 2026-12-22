@@ -95,9 +95,10 @@ prompt_new_tab_name = false
 #
 # The flag counts the decisions open Claude sessions are waiting on, the ones
 # prefix+i lists, and is gone when there are none. It rereads each open session's
-# transcript, so it refreshes only every thirty seconds.
+# transcript, so it refreshes only every twenty seconds. The same run sets the
+# $flags count that leads an agent's sidebar row below.
 tab_bar_right = [
-  { type = "command", interval_seconds = 30, command = "$HOME/.local/bin/decisions --count" },
+  { type = "command", interval_seconds = 20, command = "$HOME/.local/bin/decisions --tab-bar" },
   { type = "command", interval_seconds = 5, command = "$HOME/.config/herdr/system-load.sh" },
   { type = "zoom" },
 ]
@@ -121,7 +122,7 @@ tab_bar_right = [
 # or agent kind is spelled out.
 [ui.sidebar.agents]
 rows = [
-  ["state_icon", { token = "terminal_title_stripped", bold = true, dim = false }],
+  ["state_icon", { token = "$flags", bold = true, dim = false }, { token = "terminal_title_stripped", bold = true, dim = false }],
   [
     { token = "workspace", fg = "#c6b6ee", bold = false, dim = false, rules = [{ equals = "instrument", hide = true }] },
     { token = "agent", rules = [{ equals = "claude", hide = true }] },
