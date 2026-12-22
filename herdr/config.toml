@@ -116,10 +116,17 @@ tab_bar_right = [
 # hex, so that one is ../ghostty/config's palette 5 spelled out, the way
 # theme.custom.accent above spells out palette 4. Accent itself is deliberately
 # not reused here: it marks selection, and a row would read as active.
+#
+# Most agents are Claude in the instrument space, so those two values are hidden:
+# an agent with no folder under its title is in instrument, and any other folder
+# or agent kind is spelled out.
 [ui.sidebar.agents]
 rows = [
   ["state_icon", { token = "terminal_title_stripped", bold = true, dim = false }],
-  [{ token = "workspace", fg = "#c6b6ee", bold = false, dim = false }, "agent"],
+  [
+    { token = "workspace", fg = "#c6b6ee", bold = false, dim = false, rules = [{ equals = "instrument", hide = true }] },
+    { token = "agent", rules = [{ equals = "claude", hide = true }] },
+  ],
 ]
 
 # Too many agents run here for either chime to mean anything: completions land
