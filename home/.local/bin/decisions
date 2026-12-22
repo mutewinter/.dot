@@ -11,7 +11,7 @@ focus and, with --tab-bar, sets the count Herdr's sidebar shows beside a name.
   decisions --tab-bar  print how many were flagged at the last refresh, or nothing
                      when none were, and start the next refresh
   decisions --refresh  store that count, and give each pane its own as the
-                     sidebar's $flags
+                     sidebar's $flags, then rename the tabs to match
 """
 
 import glob
@@ -25,6 +25,8 @@ from collections import Counter
 from datetime import datetime
 
 PROJECTS = os.path.expanduser("~/.claude/projects")
+# Shortens every tab name but the current and flagged ones.
+NAME_TABS = os.path.expanduser("~/.dot/herdr/plugins/agent-tabs/name-tabs.py")
 COUNT = os.path.expanduser("~/.local/state/decisions/count")
 ITEM = re.compile(r"(?:^|(?<= · ))\W{0,4}(\d+) › (.+?)(?= · \d+ › |$)")
 CLOSING = re.compile(r"^(?:✅|🏁|🚧|⏳|↩️|🚩|\*\*🚩|📌)", re.M)
@@ -192,6 +194,7 @@ def main():
             stored.write(f"🚩 {sum(counts.values())}\n" if counts else "")
         os.replace(stored.name, COUNT)
         show_flags(agents, counts)
+        subprocess.run([NAME_TABS])
         return
     if sys.argv[1:2] == ["--detail"]:
         print(json.loads(sys.argv[2]))

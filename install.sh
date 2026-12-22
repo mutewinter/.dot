@@ -172,17 +172,18 @@ if command -v herdr &>/dev/null; then
   [ -d "$HOME/.gemini" ] && herdr integration install antigravity-cli
   # Ctrl+click on an Instrument link opens it in the app with no browser tab.
   herdr plugin link "$DOT/herdr/plugins/instrument-links" >/dev/null
-  # Tabs are named after what runs in them, agent status first. The plugin reads
-  # its settings from its own config directory, not Herdr's.
-  herdr plugin list 2>/dev/null | grep -q 'herdr\.auto-title' ||
-    herdr plugin install kryptamine/herdr-auto-title --ref stable --yes >/dev/null
+  # Names tabs short enough that most fit. The auto-title plugin would rename them back.
+  herdr plugin link "$DOT/herdr/plugins/agent-tabs" >/dev/null
+  if herdr plugin list 2>/dev/null | grep -q 'herdr\.auto-title.* enabled'; then
+    herdr plugin disable herdr.auto-title >/dev/null
+    pkill -x herdr-auto-title || true
+  fi
   # prefix+u and prefix+shift+u in config.toml restart agents through this one.
   herdr plugin list 2>/dev/null | grep -q '^- restart-agents ' ||
     herdr plugin install aliaksandr-haurylau-godel/herdr-restart-agents \
       --ref 81e2c99079bc94ab0b2000ad5169d825911c8e62 --yes >/dev/null
   herdr plugin list 2>/dev/null | grep -q '^- heeler ' ||
     herdr plugin install ZingerLittleBee/Heeler --ref plugin --yes >/dev/null
-  symlink "$DOT/herdr/auto-title.env" "$HOME/.config/herdr-auto-title/config.env"
 fi
 
 # Claude settings: this repo's claude/settings.json, then the private folder's
