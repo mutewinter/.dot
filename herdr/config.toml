@@ -91,8 +91,7 @@ prompt_new_tab_name = false
 # and hostname went back to the tabs, which need the width more than a second
 # copy of what the menu bar already shows.
 #
-# The load entry refreshes every five seconds on the Herdr server, so its
-# sparkline spans the last fifty seconds.
+# The load entry refreshes every five seconds on the Herdr server.
 #
 # The flag counts the decisions open Claude sessions are waiting on, the ones
 # prefix+i lists, and is gone when there are none. It rereads each open session's
