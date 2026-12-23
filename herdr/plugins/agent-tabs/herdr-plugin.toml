@@ -2,7 +2,7 @@ id = "agent-tabs"
 name = "Agent tabs"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
-description = "Keep tab names minimal, color sidebar rows by agent state, and show machine status under the first space"
+description = "Keep tab names minimal, color sidebar rows by agent state, and show machine status over the agents"
 platforms = ["macos"]
 
 [[startup]]

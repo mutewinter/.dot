@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Puts this machine's status on the first space, as ../../config.toml lays out:
+"""Puts this machine's status on the title line of the sidebar's agents, the one line
+there that never scrolls, over the word "agents":
 
-  .dot · 🐢42% 🚬33%
-    mem 91 · cpu 60 · 73G
-    node 14G, Xcode 6G
+  mem 91 cpu 60 73G 🐢42% 🚬33%
 
-The first line's is Claude plan usage. A number that turns bad moves from its plain
-value ($mem) to one of another color ($mem_warn, $mem_bad), since Herdr takes one color
-per value, and the last line appears to name the programs behind it.
+The last are Claude plan usage. The line has one color, so a number that turns bad gets a
+🟡 or 🔴 in front, and the programs behind it are named under the first space, as
+../../config.toml lays out ($cause_warn, $cause_bad).
 
   mem    the share in use. Bad is macOS's own pressure level, since a healthy Mac
          keeps most of its memory in use.
@@ -16,7 +15,10 @@ per value, and the last line appears to name the programs behind it.
   disk   free on the internal disk, in 1024-based GB, bad at the sizes
          ../../../low-disk/check.sh alerts on.
 
-It keeps to one space so that no row moves when the focus does. Herdr runs it on a timer
+The line is where Herdr shows the name of an agent view, a filter or an order for the
+agents; this one has neither. A window shows it for the machine whose chat is in focus.
+
+Herdr runs it on a timer
 in ui.tab_bar_right, where it has to print nothing and leave nothing running, since Herdr
 kills what a timer's command started once that returns.
 """
@@ -24,6 +26,7 @@ kills what a timer's command started once that returns.
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -32,6 +35,7 @@ sys.dont_write_bytecode = True
 import timing
 
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
+SOCKET = os.environ.get("HERDR_SOCKET_PATH", os.path.expanduser("~/.config/herdr/herdr.sock"))
 STATE = os.path.expanduser("~/.local/state/agent-tabs/machine.json")
 USAGE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../claude-usage.sh")
 BUSY_PERCENT, BUSY_SECONDS = 95, 5 * 60
@@ -39,7 +43,12 @@ DISK_WARN, DISK_BAD = 40, 20
 # How long a number stays marked after it recovers, so one on the edge doesn't blink.
 HOLD_SECONDS = 30
 LEVELS = ("", "_warn", "_bad")
-VALUES = [name + level for name in ("mem", "cpu", "disk", "cause") for level in LEVELS] + ["plans"]
+LIGHTS = ("", "🟡", "🔴")
+CAUSES = [f"cause{level}" for level in LEVELS[1:]]
+# The most Herdr takes for a view's name.
+LINE_CHARACTERS = 32
+# Blanks that Herdr doesn't trim, U+2800, or counts as two columns, U+3000.
+BLANK, WIDE_BLANK = "\u2800", "\u3000"
 
 
 def run(*command):
@@ -105,32 +114,51 @@ def judge(read, held, now):
     return levels
 
 
-def values(read, levels, plans):
-    """What to show: {value: text}"""
+def line(read, levels, plans):
+    """The status in one line. Herdr draws a character per column, so an emoji covers the
+    character after it, and starts the line further right the shorter it is. The blanks
+    make it as long as it can be, to start at the edge and cover what is there."""
+    numbers = [("mem", f"mem {read['mem']}"), ("cpu", f"cpu {read['cpu']}"), ("disk", f"{read['disk']}G")]
+    parts = [LIGHTS[levels[name]] + (text.replace(" ", "") if levels[name] else text) for name, text in numbers]
+    parts += plans.split()
+    for shorter in (parts, [part.rstrip("%") for part in parts], parts[:-1]):
+        text = BLANK + re.sub(r"([\U0001f000-\U0001ffff])", r"\1 ", " ".join(shorter))
+        if len(text) <= LINE_CHARACTERS:
+            break
+    text = text[:LINE_CHARACTERS]
+    return text if len(text) == LINE_CHARACTERS else text.ljust(LINE_CHARACTERS - 1, WIDE_BLANK) + BLANK
+
+
+def causes(read, levels):
+    """The programs behind a bad number: {value: text}"""
     cores = os.cpu_count()
-    shown = {
-        "plans": plans,
-        "mem" + LEVELS[levels["mem"]]: f"mem {read['mem']}",
-        "cpu" + LEVELS[levels["cpu"]]: f"cpu {read['cpu']}",
-        "disk" + LEVELS[levels["disk"]]: f"{read['disk']}G",
-    }
     if levels["mem"]:
         cause = largest([(size, name) for _, size, name in read["processes"]], lambda size: f"{size / 2**30:.0f}G")
-        shown["cause" + LEVELS[levels["mem"]]] = cause
-    elif levels["cpu"]:
+        return {"cause" + LEVELS[levels["mem"]]: cause}
+    if levels["cpu"]:
         cause = largest([(cpu, name) for cpu, _, name in read["processes"]], lambda cpu: f"{cpu / cores:.0f}%")
-        shown["cause" + LEVELS[levels["cpu"]]] = cause
-    return shown
+        return {"cause" + LEVELS[levels["cpu"]]: cause}
+    return {}
 
 
-def show(shown):
+def show_line(text):
+    view = {"id": "space-status", "method": "agent.view.set", "params": {"source": "plugin:agent-tabs", "label": text}}
+    with socket.socket(socket.AF_UNIX) as link:
+        link.settimeout(4)
+        link.connect(SOCKET)
+        link.sendall((json.dumps(view) + "\n").encode())
+        reply = json.loads(link.makefile().readline())
+    if "error" in reply:
+        raise RuntimeError(reply["error"])
+
+
+def show_causes(shown):
     spaces = json.loads(run(HERDR, "workspace", "list"))["result"]["workspaces"]
-    # A space that becomes the first gets the status before the last one loses it.
     for place, space in enumerate(spaces):
         held = space.get("tokens") or {}
         wanted = {} if place else shown
-        change = [part for name, text in wanted.items() if text for part in ("--token", f"{name}={text}")]
-        change += [part for name in VALUES if name in held and not wanted.get(name) for part in ("--clear-token", name)]
+        change = [part for name, text in wanted.items() for part in ("--token", f"{name}={text}")]
+        change += [part for name in CAUSES if name in held and name not in wanted for part in ("--clear-token", name)]
         if change:
             keep = ("--ttl-ms", "60000") if wanted else ()
             run(HERDR, "workspace", "report-metadata", space["workspace_id"], "--source", "space-status", *change, *keep)
@@ -152,7 +180,8 @@ def main(run_time):
     with run_time.part("plans"):
         plans = run(USAGE).strip()
     with run_time.part("show"):
-        show(values(read, levels, plans))
+        show_line(line(read, levels, plans))
+        show_causes(causes(read, levels))
 
 
 if __name__ == "__main__":

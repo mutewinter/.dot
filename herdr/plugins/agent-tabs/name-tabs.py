@@ -326,7 +326,7 @@ def rename(run, only=None):
             first = firsts[pane["workspace_id"]] == pane["pane_id"]
             set_values(
                 pane,
-                heading=spaces[pane["workspace_id"]].upper() if first else "",
+                heading=spaces[pane["workspace_id"]] if first else "",
                 account=running.get(pane["pane_id"], ("", ""))[1],
                 detail=detail(pane, chat),
             )

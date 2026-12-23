@@ -96,7 +96,7 @@ prompt_new_tab_name = false
 #
 # The first two entries print nothing. They are here for their timers, which run on the
 # Herdr server: one sets the count of waiting decisions that leads an agent's sidebar row
-# below, the other the machine status on the first space. The first works on behind its
+# below, the other the machine status over them. The first works on behind its
 # entry, being too slow for Herdr's time limit.
 tab_bar_right = [
   { type = "command", interval_seconds = 10, command = "$HOME/.local/bin/decisions --refresh-behind" },
@@ -144,11 +144,10 @@ rows = [
 ]
 
 # The space's name in the same colors, on one line with no branch so that the list stays
-# short. The first space also has this machine's status, from
-# ./plugins/agent-tabs/space-status.py: Claude plan usage per account, then memory, CPU
-# and free disk. A bad number turns up in its yellow or red value, with the programs
-# behind it on a line of their own. Its colors are lighter than elsewhere, for when that
-# space is highlighted: theme.custom.active_row_bg is too close to the usual gray and red.
+# short. While this machine's memory or CPU is bad, the first space also names the programs
+# behind it, from ./plugins/agent-tabs/space-status.py, which puts the numbers on the title
+# line of the agents. The red is lighter than elsewhere, for when that space is highlighted:
+# theme.custom.active_row_bg is too close to the usual one.
 [ui.sidebar.spaces]
 rows = [
   [
@@ -158,17 +157,6 @@ rows = [
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#c4c4c4", bold = false, dim = false },
-    { token = "$plans", fg = "#e0e0e0", bold = false, dim = false },
-  ],
-  [
-    { token = "$mem", fg = "#e0e0e0", bold = false, dim = false },
-    { token = "$mem_warn", fg = "#fad07a", bold = true, dim = false },
-    { token = "$mem_bad", fg = "#ff8f8f", bold = true, dim = false },
-    { token = "$cpu", fg = "#e0e0e0", bold = false, dim = false },
-    { token = "$cpu_warn", fg = "#fad07a", bold = true, dim = false },
-    { token = "$disk", fg = "#e0e0e0", bold = false, dim = false },
-    { token = "$disk_warn", fg = "#fad07a", bold = true, dim = false },
-    { token = "$disk_bad", fg = "#ff8f8f", bold = true, dim = false },
   ],
   [
     { token = "$cause_warn", fg = "#fad07a", bold = true, dim = false },
