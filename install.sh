@@ -178,9 +178,10 @@ if command -v herdr &>/dev/null; then
     pkill -x herdr-auto-title || true
   fi
   # prefix+u and prefix+shift+u in config.toml restart agents through this one.
-  herdr plugin list 2>/dev/null | grep -q '^- restart-agents ' ||
-    herdr plugin install aliaksandr-haurylau-godel/herdr-restart-agents \
-      --ref 81e2c99079bc94ab0b2000ad5169d825911c8e62 --yes >/dev/null
+  if herdr plugin list 2>/dev/null | grep -q '^- restart-agents .*\[github:'; then
+    herdr plugin uninstall restart-agents >/dev/null
+  fi
+  herdr plugin link "$DOT/herdr/plugins/restart-agents" >/dev/null
   herdr plugin list 2>/dev/null | grep -q '^- heeler ' ||
     herdr plugin install ZingerLittleBee/Heeler --ref plugin --yes >/dev/null
 fi

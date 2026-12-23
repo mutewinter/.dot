@@ -53,7 +53,7 @@ width = "90%"
 height = "85%"
 
 # Quit the agent, run its self-update, and resume the same session, from the
-# restart-agents plugin (`herdr plugin install aliaksandr-haurylau-godel/herdr-restart-agents`).
+# restart-agents plugin (./plugins/restart-agents).
 # The plugin suggests prefix+r and prefix+shift+r, which are Herdr's resize_mode
 # and reload_config. The all-panes variant opens a checklist and skips agents
 # that are working or blocked.
