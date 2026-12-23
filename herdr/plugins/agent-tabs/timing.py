@@ -15,8 +15,6 @@ from contextlib import contextmanager
 LOG = os.path.expanduser("~/.local/state/agent-tabs/timing.log")
 # About two days. The lines before that stay in LOG.old until it fills again.
 FULL_BYTES = 4_000_000
-# Fewer failures in a row than this can be one busy moment.
-FAILING_RUNS = 3
 
 
 class Run:
@@ -45,17 +43,6 @@ class Run:
             os.replace(LOG, f"{LOG}.old")
         with open(LOG, "a") as log:
             log.write(" ".join(words) + "\n")
-
-
-def failing():
-    """The error that ended each of the latest runs of name-tabs.py, or nothing."""
-    with open(LOG, "rb") as log:
-        log.seek(max(0, os.path.getsize(LOG) - 10_000))
-        lines = log.read().decode().splitlines()[1:]
-    runs = [line for line in lines if line.split(" ", 2)[1] in ("all-chats", "one-chat")][-FAILING_RUNS:]
-    if len(runs) < FAILING_RUNS or not all("failed=" in line for line in runs):
-        return ""
-    return runs[-1].rpartition("failed=")[2]
 
 
 def summary():

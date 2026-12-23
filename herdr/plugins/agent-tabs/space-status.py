@@ -5,14 +5,7 @@ there that never scrolls, over the word "agents":
   mem 91 cpu 60 73G 🐢42% 🚬33%
 
 The last are Claude plan usage. The line has one color, so a number that turns bad gets a
-🟡 or 🔴 in front, and the worst one is spelled out in two lines at the top of the agents:
-
-  Memory 91% in use
-    node 14G, Xcode 6G
-
-Those are lines of the first agent's row, as Herdr has no other place for them, laid out in
-../../config.toml ($alert_warn or $alert_bad, then $alert_more). They also say when
-name-tabs.py keeps failing, since the rows then stop changing without a word.
+🟡 or 🔴 in front.
 
   mem    the share in use. Bad is macOS's own pressure level, since a healthy Mac
          keeps most of its memory in use.
@@ -39,7 +32,6 @@ import time
 sys.dont_write_bytecode = True
 import timing
 
-HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
 SOCKET = os.environ.get("HERDR_SOCKET_PATH", os.path.expanduser("~/.config/herdr/herdr.sock"))
 STATE = os.path.expanduser("~/.local/state/agent-tabs/machine.json")
 USAGE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../claude-usage.sh")
@@ -47,9 +39,7 @@ BUSY_PERCENT, BUSY_SECONDS = 95, 5 * 60
 DISK_WARN, DISK_BAD = 40, 20
 # How long a number stays marked after it recovers, so one on the edge doesn't blink.
 HOLD_SECONDS = 30
-LEVELS = ("", "_warn", "_bad")
 LIGHTS = ("", "🟡", "🔴")
-ALERTS = ("alert_warn", "alert_bad", "alert_more")
 # The most Herdr takes for a view's name.
 LINE_CHARACTERS = 32
 # Blanks that Herdr doesn't trim, U+2800, or counts as two columns, U+3000.
@@ -64,38 +54,16 @@ def sysctl(name):
     return int(run("sysctl", "-n", name) or 0)
 
 
-def processes():
-    """[(CPU percent of one core, bytes resident, program)]"""
-    found = []
-    for line in run("ps", "-axo", "%cpu=,rss=,comm=").splitlines():
-        cpu, resident, path = line.split(None, 2)
-        app = re.search(r"([^/]+)\.app/", path)
-        name = app[1] if app else os.path.basename(path.rstrip("/")).strip()
-        name = "virtual machine" if name.endswith(".VirtualMachine") else name
-        found.append((float(cpu), int(resident) * 1024, name))
-    return found
-
-
-def largest(amounts, show):
-    """The two programs with the most, all of a program's processes together."""
-    total = {}
-    for amount, name in amounts:
-        total[name] = total.get(name, 0) + amount
-    top = sorted(total.items(), key=lambda item: -item[1])[:2]
-    return ", ".join(f"{name} {show(amount)}" for name, amount in top)
-
-
 def measure():
     """The readings: percent of memory in use, macOS's pressure level as 0 to 2, percent
-    of CPU, GB free, and the processes."""
-    found = processes()
+    of CPU, and GB free."""
+    busy = sum(float(cpu) for cpu in run("ps", "-axo", "%cpu=").split())
     disk = os.statvfs("/System/Volumes/Data")
     return {
         "mem": 100 - sysctl("kern.memorystatus_level"),
         "pressure": {2: 1, 4: 2}.get(sysctl("kern.memorystatus_vm_pressure_level"), 0),
-        "cpu": min(100, round(sum(cpu for cpu, _, _ in found) / os.cpu_count())),
+        "cpu": min(100, round(busy / os.cpu_count())),
         "disk": disk.f_bavail * disk.f_frsize // 2**30,
-        "processes": found,
     }
 
 
@@ -134,21 +102,6 @@ def line(read, levels, plans):
     return text if len(text) == LINE_CHARACTERS else text.ljust(LINE_CHARACTERS - 1, WIDE_BLANK) + BLANK
 
 
-def alert(read, levels, failure):
-    """The worst thing wrong, or nothing: {value: text}"""
-    cores = os.cpu_count()
-    found = [
-        (levels["mem"], f"Memory {read['mem']}% in use",
-         largest([(size, name) for _, size, name in read["processes"]], lambda size: f"{size / 2**30:.0f}G")),
-        (levels["disk"], f"{read['disk']}G left on the disk", ""),
-        (levels["cpu"], f"CPU {read['cpu']}% busy",
-         largest([(cpu, name) for cpu, _, name in read["processes"]], lambda cpu: f"{cpu / cores:.0f}%")),
-        (int(bool(failure)), "Chat rows aren't updating", failure),
-    ]
-    level, text, more = max(found, key=lambda each: each[0])
-    return {"alert" + LEVELS[level]: text, **({"alert_more": more} if more else {})} if level else {}
-
-
 def ask(method, **params):
     with socket.socket(socket.AF_UNIX) as link:
         link.settimeout(4)
@@ -157,19 +110,6 @@ def ask(method, **params):
         reply = json.loads(link.makefile().readline())
     if "error" in reply:
         raise RuntimeError(reply["error"])
-    return reply["result"]
-
-
-def show_alert(shown):
-    # An agent that becomes the first gets the alert before the last one loses it.
-    for place, agent in enumerate(ask("session.snapshot")["snapshot"]["agents"]):
-        held = agent.get("tokens") or {}
-        wanted = {} if place else shown
-        change = [part for name, text in wanted.items() for part in ("--token", f"{name}={text}")]
-        change += [part for name in ALERTS if name in held and name not in wanted for part in ("--clear-token", name)]
-        if change:
-            keep = ("--ttl-ms", "60000") if wanted else ()
-            run(HERDR, "pane", "report-metadata", agent["pane_id"], "--source", "space-status", *change, *keep)
 
 
 def main(run_time):
@@ -189,7 +129,6 @@ def main(run_time):
         plans = run(USAGE).strip()
     with run_time.part("show"):
         ask("agent.view.set", source="plugin:agent-tabs", label=line(read, levels, plans))
-        show_alert(alert(read, levels, timing.failing()))
 
 
 if __name__ == "__main__":
