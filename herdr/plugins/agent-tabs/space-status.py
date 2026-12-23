@@ -5,8 +5,14 @@ there that never scrolls, over the word "agents":
   mem 91 cpu 60 73G 🐢42% 🚬33%
 
 The last are Claude plan usage. The line has one color, so a number that turns bad gets a
-🟡 or 🔴 in front, and the programs behind it are named under the first space, as
-../../config.toml lays out ($cause_warn, $cause_bad).
+🟡 or 🔴 in front, and the worst one is spelled out in two lines at the top of the agents:
+
+  Memory 91% in use
+    node 14G, Xcode 6G
+
+Those are lines of the first agent's row, as Herdr has no other place for them, laid out in
+../../config.toml ($alert_warn or $alert_bad, then $alert_more). They also say when
+name-tabs.py keeps failing, since the rows then stop changing without a word.
 
   mem    the share in use. Bad is macOS's own pressure level, since a healthy Mac
          keeps most of its memory in use.
@@ -18,9 +24,8 @@ The last are Claude plan usage. The line has one color, so a number that turns b
 The line is where Herdr shows the name of an agent view, a filter or an order for the
 agents; this one has neither. A window shows it for the machine whose chat is in focus.
 
-Herdr runs it on a timer
-in ui.tab_bar_right, where it has to print nothing and leave nothing running, since Herdr
-kills what a timer's command started once that returns.
+Herdr runs it on a timer in ui.tab_bar_right, where it has to print nothing and leave
+nothing running, since Herdr kills what a timer's command started once that returns.
 """
 
 import json
@@ -44,7 +49,7 @@ DISK_WARN, DISK_BAD = 40, 20
 HOLD_SECONDS = 30
 LEVELS = ("", "_warn", "_bad")
 LIGHTS = ("", "🟡", "🔴")
-CAUSES = [f"cause{level}" for level in LEVELS[1:]]
+ALERTS = ("alert_warn", "alert_bad", "alert_more")
 # The most Herdr takes for a view's name.
 LINE_CHARACTERS = 32
 # Blanks that Herdr doesn't trim, U+2800, or counts as two columns, U+3000.
@@ -129,39 +134,42 @@ def line(read, levels, plans):
     return text if len(text) == LINE_CHARACTERS else text.ljust(LINE_CHARACTERS - 1, WIDE_BLANK) + BLANK
 
 
-def causes(read, levels):
-    """The programs behind a bad number: {value: text}"""
+def alert(read, levels, failure):
+    """The worst thing wrong, or nothing: {value: text}"""
     cores = os.cpu_count()
-    if levels["mem"]:
-        cause = largest([(size, name) for _, size, name in read["processes"]], lambda size: f"{size / 2**30:.0f}G")
-        return {"cause" + LEVELS[levels["mem"]]: cause}
-    if levels["cpu"]:
-        cause = largest([(cpu, name) for cpu, _, name in read["processes"]], lambda cpu: f"{cpu / cores:.0f}%")
-        return {"cause" + LEVELS[levels["cpu"]]: cause}
-    return {}
+    found = [
+        (levels["mem"], f"Memory {read['mem']}% in use",
+         largest([(size, name) for _, size, name in read["processes"]], lambda size: f"{size / 2**30:.0f}G")),
+        (levels["disk"], f"{read['disk']}G left on the disk", ""),
+        (levels["cpu"], f"CPU {read['cpu']}% busy",
+         largest([(cpu, name) for cpu, _, name in read["processes"]], lambda cpu: f"{cpu / cores:.0f}%")),
+        (int(bool(failure)), "Chat rows aren't updating", failure),
+    ]
+    level, text, more = max(found, key=lambda each: each[0])
+    return {"alert" + LEVELS[level]: text, **({"alert_more": more} if more else {})} if level else {}
 
 
-def show_line(text):
-    view = {"id": "space-status", "method": "agent.view.set", "params": {"source": "plugin:agent-tabs", "label": text}}
+def ask(method, **params):
     with socket.socket(socket.AF_UNIX) as link:
         link.settimeout(4)
         link.connect(SOCKET)
-        link.sendall((json.dumps(view) + "\n").encode())
+        link.sendall((json.dumps({"id": "space-status", "method": method, "params": params}) + "\n").encode())
         reply = json.loads(link.makefile().readline())
     if "error" in reply:
         raise RuntimeError(reply["error"])
+    return reply["result"]
 
 
-def show_causes(shown):
-    spaces = json.loads(run(HERDR, "workspace", "list"))["result"]["workspaces"]
-    for place, space in enumerate(spaces):
-        held = space.get("tokens") or {}
+def show_alert(shown):
+    # An agent that becomes the first gets the alert before the last one loses it.
+    for place, agent in enumerate(ask("session.snapshot")["snapshot"]["agents"]):
+        held = agent.get("tokens") or {}
         wanted = {} if place else shown
         change = [part for name, text in wanted.items() for part in ("--token", f"{name}={text}")]
-        change += [part for name in CAUSES if name in held and name not in wanted for part in ("--clear-token", name)]
+        change += [part for name in ALERTS if name in held and name not in wanted for part in ("--clear-token", name)]
         if change:
             keep = ("--ttl-ms", "60000") if wanted else ()
-            run(HERDR, "workspace", "report-metadata", space["workspace_id"], "--source", "space-status", *change, *keep)
+            run(HERDR, "pane", "report-metadata", agent["pane_id"], "--source", "space-status", *change, *keep)
 
 
 def main(run_time):
@@ -180,8 +188,8 @@ def main(run_time):
     with run_time.part("plans"):
         plans = run(USAGE).strip()
     with run_time.part("show"):
-        show_line(line(read, levels, plans))
-        show_causes(causes(read, levels))
+        ask("agent.view.set", source="plugin:agent-tabs", label=line(read, levels, plans))
+        show_alert(alert(read, levels, timing.failing()))
 
 
 if __name__ == "__main__":

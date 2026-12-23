@@ -113,7 +113,10 @@ tab_bar_right = [
 # $detail, under the title, is in words: the current step, the decision a flag waits
 # on, or how a stopped chat ended. Every title is brighter than any detail, so each chat
 # reads as one entry whether or not it has a second line. $heading, on the first chat of
-# each space, is the space's name.
+# each space, is the space's name. The $alert values, on the first chat of all, say what is
+# wrong with this machine (./plugins/agent-tabs/space-status.py). Their red is lighter than
+# elsewhere, for when that chat is highlighted: theme.custom.active_row_bg is too close to
+# the usual one.
 #
 # A window draws rows from its own machine's copy of this file, and reads that again
 # when the machine in focus there reloads. So for a laptop showing the Studio's chats,
@@ -130,6 +133,11 @@ tab_bar_right = [
 # Most agents are Claude, so $detail names only another kind.
 [ui.sidebar.agents]
 rows = [
+  [
+    { token = "$alert_warn", fg = "#fad07a", bold = true, dim = false },
+    { token = "$alert_bad", fg = "#ff8f8f", bold = true, dim = false },
+  ],
+  [{ token = "$alert_more", fg = "#e0e0e0", bold = false, dim = false }],
   [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
   [
     { token = "$waiting", fg = "#ffffff", bold = true, dim = false },
@@ -144,10 +152,7 @@ rows = [
 ]
 
 # The space's name in the same colors, on one line with no branch so that the list stays
-# short. While this machine's memory or CPU is bad, the first space also names the programs
-# behind it, from ./plugins/agent-tabs/space-status.py, which puts the numbers on the title
-# line of the agents. The red is lighter than elsewhere, for when that space is highlighted:
-# theme.custom.active_row_bg is too close to the usual one.
+# short.
 [ui.sidebar.spaces]
 rows = [
   [
@@ -157,10 +162,6 @@ rows = [
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#c4c4c4", bold = false, dim = false },
-  ],
-  [
-    { token = "$cause_warn", fg = "#fad07a", bold = true, dim = false },
-    { token = "$cause_bad", fg = "#ff8f8f", bold = true, dim = false },
   ],
 ]
 
