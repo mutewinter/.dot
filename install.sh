@@ -250,6 +250,13 @@ if [ -d "$HOME/.claude/skills" ]; then
   done
 fi
 
+# Nightly copy of unpushed commits to iCloud, and a check that git's own cleanup runs.
+agent="$HOME/Library/LaunchAgents/dot.git-nightly.plist"
+mkdir -p "$HOME/Library/LaunchAgents"
+sed -e "s|__DOT__|$DOT|g" -e "s|__HOME__|$HOME|g" "$DOT/git-nightly/git-nightly.plist" > "$agent"
+launchctl bootout "gui/$(id -u)/dot.git-nightly" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$agent"
+
 # Hourly free-space check that notifies when the internal disk runs low.
 agent="$HOME/Library/LaunchAgents/dot.low-disk.plist"
 mkdir -p "$HOME/Library/LaunchAgents"
