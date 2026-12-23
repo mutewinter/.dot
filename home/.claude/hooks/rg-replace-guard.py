@@ -4,9 +4,9 @@
 rg's -r is --replace, so `rg -rn foo` prints every match rewritten to "n"
 while looking like a search. A cluster with other flags (`-rn`, `-rni`) is
 rewritten without the r, since rg is already recursive, and the command runs
-through the normal permission flow. A lone `-r` takes a replacement argument,
-so it is refused: a real replace spells --replace. Anything this cannot parse
-runs.
+through the normal permission flow. A lone `-r` followed by a capture (`$1`) is
+a real replace and runs. Any other lone `-r` is refused, since it swallows the
+search pattern: a real replace spells --replace. Anything this cannot parse runs.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ import sys
 
 CONTROL = {";", "&&", "||", "|", "&", "(", ")", "\n", "|&"}
 CLUSTER = re.compile(r"-[A-Za-z]*r[A-Za-z]*")
+CAPTURE = re.compile(r"\$(\w|\{)")
 
 
 def words_of(command: str) -> list[str]:
@@ -24,6 +25,10 @@ def words_of(command: str) -> list[str]:
     lexer.whitespace_split = True
     lexer.commenters = ""
     return list(lexer)
+
+
+def replaces_with_capture(words: list[str], i: int) -> bool:
+    return words[i].endswith("r") and i + 1 < len(words) and bool(CAPTURE.search(words[i + 1]))
 
 
 def rg_flags(words: list[str]) -> list[int]:
@@ -44,7 +49,7 @@ def rg_flags(words: list[str]) -> list[int]:
         if in_rg:
             if word == "--":
                 in_rg = False
-            elif CLUSTER.fullmatch(word):
+            elif CLUSTER.fullmatch(word) and not replaces_with_capture(words, i):
                 found.append(i)
     return found
 
