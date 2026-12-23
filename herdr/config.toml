@@ -114,7 +114,7 @@ tab_bar_right = [
 # waiting on helper agents it started. The marks in front of a title are in the
 # plugin's opening comment. $account is the mark of a Claude account that has one.
 # $detail, under the title, is in words: the current step, the decision a flag waits
-# on, or how a stopped chat ended. The gauge that leads every title is as wide as the
+# on, or how a stopped chat ended. The size bar that leads every title is as wide as the
 # indent Herdr gives a second line, so the two start in the same column. Every
 # title is brighter than any detail, so each chat reads as one entry whether or not
 # it has a second line.

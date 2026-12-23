@@ -15,10 +15,10 @@ $blocked, $done, $idle) and the title sits in one of them. ../../config.toml giv
 each its color.
 
 A title is led by marks for what else there is to know, in front because a title often
-overflows the sidebar. A count shows only above one.
+overflows the sidebar.
 
-  ▁ to █  how full the chat is; at █ Claude Code is about to compact it
-  ✋⏸️⭐    what its decisions take, or 🏁 when nothing is left
+  ▁ to █  how big the chat is, by the messages sent in it
+  ✋⏸️⭐    what its decisions take, counted above one, or 🏁 when nothing is left
   ↳2      helper agents running
   ❯2      commands it left running in the background when it stopped
 
@@ -60,8 +60,9 @@ ACCOUNTS = os.path.join(
     "claude/statusline-accounts.json",
 )
 GAUGE = "▁▂▃▄▅▆▇█"
-# Where Claude Code compacts most chats here, by the preTokens in their transcripts.
-FULL_CONTEXT = 367_000
+# Messages sent that fill the first step. Each step after holds twice as many, so
+# short chats still differ and the last starts at 192.
+FIRST_STEP = 3
 USUAL_SPACE = "instrument"
 STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
@@ -106,11 +107,11 @@ def stopped(when):
     return f"{hours}h" if hours < 48 else f"{hours // 24}d"
 
 
-def read_chat(pane):
+def read_chat(pane, counted):
     session = pane.get("agent_session") or {}
     if session.get("agent") != "claude" or session.get("kind") != "id":
         return {}
-    return transcript.read(session["value"], pane["agent_status"] == "working")
+    return transcript.read(session["value"], pane["agent_status"] == "working", counted)
 
 
 def running(pane, chat):
@@ -129,11 +130,11 @@ def lead(pane, chat):
     """The marks in front of a title."""
     if not chat:
         return ""
-    gauge = GAUGE[min(len(GAUGE) - 1, chat.get("tokens", 0) * len(GAUGE) // FULL_CONTEXT)]
+    gauge = GAUGE[min(len(GAUGE) - 1, (chat["sent"] // FIRST_STEP).bit_length())]
     symbol, count = running(pane, chat)
     marks = flags(pane) or ("🏁" if chat.get("finished") else "")
     if count:
-        marks += symbol + (str(count) if count > 1 else "")
+        marks += f"{symbol}{count}"
     return f"{gauge} {marks} " if marks else f"{gauge} "
 
 
@@ -215,16 +216,28 @@ def set_title(kind, key, holder, state, name):
     herdr(kind, "report-metadata", key, "--source", "agent-tabs", "--token", f"{state}={name}", *clear)
 
 
-def rename_all():
+def load(name):
     try:
-        with open(f"{STATE}/names.json") as stored:
-            before = json.load(stored)
+        with open(f"{STATE}/{name}") as stored:
+            return json.load(stored)
     except (FileNotFoundError, ValueError):
-        before = {}
+        return {}
+
+
+def save(name, value):
+    with open(f"{STATE}/{name}.new", "w") as stored:
+        json.dump(value, stored)
+    os.replace(stored.name, f"{STATE}/{name}")
+
+
+def rename_all():
+    before = load("names.json")
     snapshot = json.loads(herdr("api", "snapshot").stdout)["result"]["snapshot"]
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
     marks = account_marks()
-    chats = {pane["pane_id"]: read_chat(pane) for pane in snapshot["panes"] if pane.get("agent")}
+    counted = load("sent.json")
+    chats = {pane["pane_id"]: read_chat(pane, counted) for pane in snapshot["panes"] if pane.get("agent")}
+    save("sent.json", counted)
     spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
     after = {}
 
@@ -261,9 +274,7 @@ def rename_all():
         waits = working and all(chats.get(pane["pane_id"], {}).get("helpers") for pane in working)
         shown = "helpers" if waits and space["agent_status"] == "working" else state(space)
         set_title("workspace", space["workspace_id"], space, shown, space["label"])
-    with open(f"{STATE}/names.json.new", "w") as stored:
-        json.dump(after, stored)
-    os.replace(stored.name, f"{STATE}/names.json")
+    save("names.json", after)
 
 
 def main():
