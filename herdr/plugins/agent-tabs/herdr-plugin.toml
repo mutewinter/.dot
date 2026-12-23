@@ -12,6 +12,11 @@ command = ["./name-tabs.py"]
 on = "pane.agent_status_changed"
 command = ["./name-tabs.py"]
 
+# Opening a finished chat makes it idle without a status event of its own.
+[[events]]
+on = "pane.focused"
+command = ["./name-tabs.py"]
+
 [[events]]
 on = "workspace.focused"
 command = ["./space-status.sh"]
