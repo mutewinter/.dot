@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# UserPromptSubmit / PostToolUse hook: tells the agent when this Mac's memory
-# moves between normal, warning and critical, so many sessions at once stop
-# starting heavy work into a machine that is about to swap itself down.
+# UserPromptSubmit / PostToolUse hook: tells the agent when this Mac is close to
+# running out of memory, so many sessions at once stop starting heavy work into
+# a machine that is about to swap itself down.
 #
-# Silent unless the band changed since this session last heard; then one line
-# of additionalContext. Reads only sysctl, so it costs a few ms per call.
+# One line of additionalContext when memory turns critical, and one when it has
+# been fine for five minutes; silent otherwise. Ordinary pressure comes and goes
+# within a minute, so it is not worth a note. Reads only sysctl, so it costs a
+# few ms per call.
 #
 #   PRESSURE_NOTE_FAKE="<level> <free%> <swap GB>"  overrides the readings (testing)
+#   PRESSURE_NOTE_NOW=<epoch seconds>               overrides the time (testing)
 set -uo pipefail
 
 input=$(cat)
@@ -30,16 +33,23 @@ swap_over() { awk -v s="$swap_gb" -v r="$ram_gb" -v p="$1" 'BEGIN { exit !(s >= 
 band=normal
 if ((level >= 4 || free < 15)) || swap_over 0.40; then
   band=critical
-elif ((level >= 2 || free < 30)) || swap_over 0.25; then
-  band=warning
 fi
 
 state_dir="${TMPDIR:-/tmp}/claude-memory-pressure"
 mkdir -p "$state_dir"
 state="$state_dir/$session"
-last=$(cat "$state" 2> /dev/null || echo normal)
-[[ "$band" == "$last" ]] && exit 0
-echo "$band" > "$state"
+# The band last noted, and when memory was last critical.
+last=normal since=0
+[[ -f "$state" ]] && read -r last since < "$state"
+now=${PRESSURE_NOTE_NOW:-$(date +%s)}
+if [[ "$band" == critical ]]; then
+  echo "critical $now" > "$state"
+  [[ "$last" == critical ]] && exit 0
+else
+  [[ "$last" == normal ]] && exit 0
+  ((now - ${since:-0} < 300)) && exit 0
+  echo normal > "$state"
+fi
 
 readings="${free}% free, swap ${swap_gb} GB"
 if [[ "$band" == normal ]]; then
@@ -66,11 +76,7 @@ else
       count[tool " in " where]++
     }
     END { for (k in count) { printf "%s%s%s", sep, k, (count[k] > 1 ? " x" count[k] : ""); sep = ", " } }')
-  if [[ "$band" == critical ]]; then
-    note="Machine memory critical (${readings}); the Mac is close to failing. Start no tests, type checks, builds, app instances or subagents until a note says memory is back to normal; finish with edits and reading."
-  else
-    note="Machine memory under pressure (${readings}). Run only single test files, start no builds, full suites or app instances, and run heavy checks one at a time until a note says memory is back to normal."
-  fi
+  note="Machine memory critical (${readings}); the Mac is close to failing. Start no tests, type checks, builds, app instances or subagents until a note says memory is back to normal; finish with edits and reading."
   [[ -n "$heavy" ]] && note="$note Heavy runs now: ${heavy}."
 fi
 
