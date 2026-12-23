@@ -19,15 +19,17 @@ overflows the sidebar.
 
   ▁ to █  how big the chat is, by the messages sent in it
   ✋⏸️⭐    what its decisions take, counted above one, or 🏁 when nothing is left
-  ◆       it stopped with code that isn't on main
+  📐2📄   what it made that hasn't been opened: 📐 wireframes, 📄 pages, 📝 write-ups,
+          🖼️ images, 🎬 video, counted above one
   ↳2      helper agents running
   ❯2      commands it left running in the background when it stopped
 
 $detail is the line under it, in words: a working chat's current step (its helper
 agents' while it waits on them), the decision a flagged one waits on, or how a stopped
-one ended. Ahead of that come its folder when that isn't the usual one, how long ago it
-stopped, and what it holds or waits on: a shared test machine, then a landing or CI and
-how far that is or a long job, or else its commits that aren't on main.
+one ended. Ahead of that, as in "int 1h ⇡3 · Visitors by post", come its folder when that
+isn't the usual one, how long ago it stopped, and what it holds or waits on: a shared
+test machine, then a landing or CI and how far that is or a long job, or else its commits
+that aren't on main (⇡3). It has no emoji, which are for the marks above it.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -50,6 +52,7 @@ import time
 import unicodedata
 
 sys.dont_write_bytecode = True
+import artifacts
 import jobs
 import transcript
 
@@ -68,6 +71,7 @@ GAUGE = "▁▂▃▄▅▆▇█"
 # short chats still differ and the last starts at 192.
 FIRST_STEP = 3
 USUAL_SPACE = "instrument"
+SHORT_SPACES = {"internal": "int"}
 STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
 
@@ -111,11 +115,11 @@ def stopped(when):
     return f"{hours}h" if hours < 48 else f"{hours // 24}d"
 
 
-def read_chat(pane, counted):
+def read_chat(pane, counted, clicks):
     session = pane.get("agent_session") or {}
     if session.get("agent") != "claude" or session.get("kind") != "id":
         return {}
-    return transcript.read(session["value"], pane["agent_status"] == "working", counted)
+    return transcript.read(session["value"], pane["agent_status"] == "working", counted, clicks)
 
 
 def running(pane, chat):
@@ -137,16 +141,24 @@ def lead(pane, chat):
     gauge = GAUGE[min(len(GAUGE) - 1, (chat["sent"] // FIRST_STEP).bit_length())]
     symbol, count = running(pane, chat)
     marks = flags(pane) or ("🏁" if chat.get("finished") else "")
-    if chat.get("unlanded"):
-        marks += "◆"
+    marks += chat.get("unopened", "")
     if count:
         marks += f"{symbol}{count}"
+    # A count would read as part of the mark after it.
+    marks = re.sub(r"(\d)(?=\D)", r"\1 ", marks)
     return f"{gauge} {marks} " if marks else f"{gauge} "
 
 
 def plain(text):
     """Text on one line, without emoji."""
     return " ".join("".join(c for c in text if unicodedata.category(c) not in ("So", "Sk", "Cf", "Mn")).split())
+
+
+def brief(text):
+    """The first sentence, without articles."""
+    first = re.split(r"(?<=\w\w[.!?])(?<!\bvs[.]) (?=[A-Z])", text)[0].rstrip(".")
+    opened = re.sub(r"^(?:The|An?) (\w)", lambda found: found[1].upper(), first)
+    return re.sub(r"\b(?:the|an?) ", "", opened)
 
 
 def detail(pane, chat, space):
@@ -157,12 +169,12 @@ def detail(pane, chat, space):
         ago, words = "", chat["doing"] or "Thinking"
     else:
         ago, words = stopped(chat.get("stopped")), chat.get("ending", "")
-    folder = space.removeprefix(f"{USUAL_SPACE}-") if space != USUAL_SPACE else ""
+    folder = SHORT_SPACES.get(space, space.removeprefix(f"{USUAL_SPACE}-")) if space != USUAL_SPACE else ""
     agent = pane["agent"] if pane["agent"] != "claude" else ""
     # Commits on their way to main are what the landing says already.
     waits = chat.get("jobs") or chat.get("unlanded")
-    facts = (folder, agent, ago, chat.get("machine"), waits, plain(words))
-    return cut(" · ".join(filter(None, facts)), 78)
+    facts = " ".join(filter(None, (folder, agent, ago, chat.get("machine"), waits)))
+    return cut(" · ".join(filter(None, (facts, brief(plain(words))))), 78)
 
 
 def tab_name(pane, chat):
@@ -245,8 +257,8 @@ def rename_all():
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
     running, children = claudes(), jobs.processes()
     held = jobs.machines(children)
-    counted = load("sent.json")
-    chats = {pane["pane_id"]: read_chat(pane, counted) for pane in snapshot["panes"] if pane.get("agent")}
+    counted, clicks = load("sent.json"), artifacts.opened()
+    chats = {pane["pane_id"]: read_chat(pane, counted, clicks) for pane in snapshot["panes"] if pane.get("agent")}
     save("sent.json", counted)
     for pane in snapshot["panes"]:
         chat = chats.get(pane["pane_id"])

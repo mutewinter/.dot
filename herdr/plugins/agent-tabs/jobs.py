@@ -66,24 +66,25 @@ def progress(pid):
 
 
 def stage(line, landing):
-    """(how far along, in words) for a landing, or for CI on what one pushed."""
-    ci = "CI" if landing else "main CI"
+    """(how far along, in words) for a landing, or for CI on what one pushed. ⇡ is
+    code not on main yet, as in transcript.unlanded."""
     jobs = re.search(r"(\d+) of (\d+) jobs done", line)
     if jobs:
-        return int(jobs[1]) / int(jobs[2]), f"{ci} {jobs[1]}/{jobs[2]}"
+        return int(jobs[1]) / int(jobs[2]), f"CI {jobs[1]}/{jobs[2]}"
     if "waiting for CI to start" in line or "running CI on this change" in line:
-        return 0, f"{ci} queued"
+        return 0, "CI queued"
     if not landing:
-        return 0, ci
+        return 0, "CI"
     if "waiting for the landing ahead" in line or "in its batch" in line:
-        return 2, "in line to land"
+        return 2, "⇡ queued"
     if "waiting for another session" in line:
-        return 2, "landing held up"
+        return 2, "⇡ held"
     return 3 if "jobs done" not in line and "CI is green" in line else 1, "landing"
 
 
 def running(pid, children):
-    """The jobs under a chat's process, in a few words: "CI 9/14 +1, tests"."""
+    """The jobs under a chat's process, in a few words, "CI 9/14 tests": of
+    several landings, the furthest."""
     landings, long, seen = [], set(), [pid]
     while seen:
         for child, elapsed, command in children.get(seen.pop(), []):
@@ -97,12 +98,9 @@ def running(pid, children):
             seen.append(child)
             if elapsed >= LONG_SECONDS:
                 long.update(name for name, pattern in LONG if pattern.search(command))
-    words = []
-    if landings:
-        furthest = max(landings)[1]
-        words.append(f"{furthest} +{len(landings) - 1}" if len(landings) > 1 else furthest)
+    words = [max(landings)[1]] if landings else []
     words += [name for name, _ in LONG if name in long]
-    return ", ".join(words)
+    return " ".join(words)
 
 
 def machines(children):

@@ -10,6 +10,8 @@ import os
 import re
 from datetime import datetime
 
+import artifacts
+
 PROJECTS = os.path.expanduser("~/.claude/projects")
 # Enough for the last messages even when one holds a long tool result.
 TAIL_BYTES = 400_000
@@ -100,15 +102,15 @@ def ending(reply):
 
 
 def unlanded(messages):
-    """Code the last closing block's table has short of main: "9 unlanded" commits, or
-    "unlanded" when a row gives no count."""
+    """Code the last closing block's table has short of main: "⇡9" for nine commits, or
+    "⇡" when a row gives no count."""
     for entry in reversed(messages):
         text = "".join(part["text"] for part in parts(entry, "text"))
         if entry["type"] != "assistant" or "| Code | State |" not in text:
             continue
         states = re.findall(r"^\|[^|]*\|\s*\*\*(?:committed|uncommitted|blocked)\*\*(.*)\|\s*$", text, re.M)
         commits = sum(int(count) for state in states for count in re.findall(r"(\d+) (?:\w+ )?commits?\b", state)[:1])
-        return f"{commits} unlanded" if commits else "unlanded" if states else ""
+        return f"⇡{commits}" if commits else "⇡" if states else ""
     return ""
 
 
@@ -136,11 +138,12 @@ def sent(path, counted):
     return count
 
 
-def read(session, working, counted):
+def read(session, working, counted, clicks):
     """{"working", "helpers": waiting on helper agents, "doing": the current step,
     "finished": the last reply said nothing is left, "ending": how that reply sums
     itself up, "stopped": when it came, "sent": messages the person has sent,
-    "unlanded": code not on main}."""
+    "unlanded": code not on main, "unopened": what it made that has not been opened, going
+    by when each place last was}."""
     paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
     if not paths:
         return {}
@@ -148,12 +151,12 @@ def read(session, working, counted):
     messages = [entry for entry in entries(path) if not entry.get("isSidechain")]
     if not messages:
         return {}
-    size = sent(path, counted)
+    size, unopened = sent(path, counted), artifacts.unopened(messages, clicks)
     if working:
         last = messages[-1]
         helpers = last["type"] == "assistant" and last["message"].get("stop_reason") == "end_turn"
         doing = helper_step(path) if helpers else last_step(messages)
-        return {"helpers": helpers, "working": True, "doing": doing, "sent": size}
+        return {"helpers": helpers, "working": True, "doing": doing, "sent": size, "unopened": unopened}
     for entry in reversed(messages):
         text = "".join(part["text"] for part in parts(entry, "text"))
         if entry["type"] == "assistant" and text:
@@ -164,5 +167,6 @@ def read(session, working, counted):
                 "stopped": when,
                 "sent": size,
                 "unlanded": unlanded(messages),
+                "unopened": unopened,
             }
-    return {"sent": size}
+    return {"sent": size, "unopened": unopened}

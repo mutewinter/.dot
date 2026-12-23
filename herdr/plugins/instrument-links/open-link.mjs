@@ -3,9 +3,10 @@
 // apps/web/src/app/open/open-link.ts in the instrument repo; a link it can't
 // read opens in the browser as usual.
 // `node open-link.mjs <url>` prints the app link instead of opening it.
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 
 const PROTOCOL = "instrument";
 const WEB_OPEN = /^https:\/\/(?:www\.)?instrument\.work\/open#/i;
@@ -121,6 +122,21 @@ function open(target, host) {
   return spawnSync(...command).status === 0;
 }
 
+// The agent-tabs plugin marks a chat whose links have not been opened, so it reads
+// each click here (../agent-tabs/artifacts.py) and runs again to clear the mark.
+function recordOpened(url) {
+  try {
+    const opened = join(homedir(), ".local/state/agent-tabs/opened");
+    mkdirSync(dirname(opened), { recursive: true });
+    appendFileSync(opened, `${Date.now()} ${url}\n`);
+    spawn(join(import.meta.dirname, "../agent-tabs/name-tabs.py"), { detached: true, stdio: "ignore" })
+      .on("error", () => {})
+      .unref();
+  } catch {
+    // The link opens either way.
+  }
+}
+
 const printOnly = process.argv[2];
 const url = printOnly ?? process.env.HERDR_PLUGIN_CLICKED_URL ?? "";
 const link = appLinkFor(url);
@@ -130,4 +146,5 @@ if (printOnly !== undefined) {
   const host = idleSeconds() > IDLE_SECONDS ? remoteHost() : undefined;
   const target = link ?? url;
   if (!(host && open(target, host)) && !open(target)) open(url);
+  recordOpened(url);
 }
