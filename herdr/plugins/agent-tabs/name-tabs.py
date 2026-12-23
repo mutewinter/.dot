@@ -41,7 +41,8 @@ Panes get their full title, which Herdr's goto list shows.
 Herdr runs this when an agent appears, changes state or is opened, for that pane alone,
 so that one chat's news doesn't redraw every row that has changed since. `decisions
 --refresh` runs it for all of them every time it sets the flags, which also catches a
-new title or folder. A name given by hand stays until it is cleared.
+new title or folder. A name given by hand stays until it is cleared. That pass also puts
+the Sort chats row (sort-chats.py) at the top of the agents.
 """
 
 import fcntl
@@ -75,6 +76,8 @@ FIRST_STEP = 3
 USUAL_SPACE = "instrument"
 SHORT_SPACES = {"internal": "int"}
 WORDLESS = {"working": "Thinking", "blocked": "Needs an answer", "done": "Done"}
+# Fewer chats than this need no sorting, as on the laptop's own Herdr.
+CHATS_TO_SORT = 3
 STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
 
@@ -268,6 +271,8 @@ def rename(only=None):
     """Names and colors every pane, or the one given, and the spaces."""
     before = load("names.json")
     snapshot = json.loads(herdr("api", "snapshot").stdout)["result"]["snapshot"]
+    sorter = [pane for pane in snapshot["panes"] if pane.get("agent") == "sort-chats"]
+    snapshot["panes"] = [pane for pane in snapshot["panes"] if pane not in sorter]
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
     running, children = claudes(), jobs.processes()
     held = jobs.machines(children)
@@ -324,6 +329,8 @@ def rename(only=None):
         shown = "helpers" if waits and space["agent_status"] == "working" else state(space)
         set_title("workspace", space["workspace_id"], space, shown, space["label"])
     save("names.json", after)
+    if only is None and not sorter and sum(bool(pane.get("agent")) for pane in snapshot["panes"]) >= CHATS_TO_SORT:
+        subprocess.run([os.path.join(os.path.dirname(os.path.realpath(__file__)), "sort-chats.py"), "--open"], timeout=30)
 
 
 def main():
