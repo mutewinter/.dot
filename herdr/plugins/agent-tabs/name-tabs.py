@@ -14,9 +14,9 @@ per value, so each state has a value of its own ($waiting, $working, $helpers,
 $blocked, $done, $idle) and the title sits in one of them. ../../config.toml gives
 each its color.
 
-Two more values stand on their own, so a sidebar row can leave either out: $since is
-how long a flagged chat has waited, once that is an hour, and $doing is the current
-step of a working chat, or of its helper agents while it waits on them.
+$since is how long a flagged chat has waited, once that is an hour. $detail is the
+line under the title, one value so that a narrow sidebar cuts only its end: what
+DETAIL lists, leaving out what a chat doesn't have.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -51,6 +51,17 @@ ACCOUNTS = os.path.join(
     or os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/Dotfiles"),
     "claude/statusline-accounts.json",
 )
+LARGE_CONTEXT = 250_000
+# In order. Take one out to stop showing it.
+DETAIL = (
+    "folder",  # its space, unless that is the one most chats are in
+    "agent",  # unless it is Claude
+    "size",  # the context it holds, once that is large
+    "helping",  # how many helper agents a working chat has running
+    "leftover",  # what it left running in the background when it stopped
+    "doing",  # a working chat's current step, or its helper agents' while it waits
+)
+USUAL_SPACE = "instrument"
 STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
 
@@ -104,6 +115,38 @@ def read_chat(pane):
     if session.get("agent") != "claude" or session.get("kind") != "id":
         return {}
     return transcript.read(session["value"], pane["agent_status"] == "working")
+
+
+def background(pane, chat):
+    """What Claude Code's own status lines count as running behind the chat, which
+    its files can't say: they don't record a helper or command that was cut off."""
+    if pane.get("agent") != "claude":
+        return {}
+    screen = herdr("pane", "read", pane["pane_id"], "--source", "detection").stdout
+    if pane["agent_status"] == "working":
+        # One from an earlier wait can still be in view once the chat works again.
+        waits = chat.get("helpers") and re.findall(r"^\W{1,3}Waiting for (\d+) background agents? to finish", screen, re.M)
+        count = int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
+        return {"helping": f"{count} helper{'s' * (count > 1)}" if count else ""}
+    left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (shell|background task)s?\b", screen, re.M)
+    if not left:
+        return {}
+    count, kind = int(left[-1][0]), "command" if left[-1][1] == "shell" else "task"
+    return {"leftover": f"{count} {kind}{'s' * (count > 1)} still running"}
+
+
+def detail(pane, chat, space):
+    tokens = chat.get("tokens", 0)
+    known = {
+        "folder": space if space != USUAL_SPACE else "",
+        "agent": pane["agent"] if pane["agent"] != "claude" else "",
+        "size": f"{tokens // 1000}k" if tokens >= LARGE_CONTEXT else "",
+        "doing": " ".join(chat.get("doing", "").split()),
+        **background(pane, chat),
+    }
+    shown = " · ".join(known[part] for part in DETAIL if known.get(part))
+    # The elbow ties the line to the title above, since not every chat has one.
+    return cut(f"└ {shown}", 78) if shown else ""
 
 
 def tab_name(pane, chat):
@@ -176,6 +219,7 @@ def rename_all():
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
     marks = account_marks()
     chats = {pane["pane_id"]: read_chat(pane) for pane in snapshot["panes"] if pane.get("agent")}
+    spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
     after = {}
 
     def rename(kind, key, shown, name):
@@ -198,7 +242,7 @@ def rename_all():
                 pane,
                 account=marks.get(pane["pane_id"], ""),
                 since=since(pane),
-                doing=cut(" ".join(chat.get("doing", "").split()), 78),
+                detail=detail(pane, chat, spaces[pane["workspace_id"]]),
             )
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
