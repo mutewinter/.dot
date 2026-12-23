@@ -100,7 +100,7 @@ def context(messages):
 
 
 def read(session, working):
-    """{"helpers": waiting on helper agents, "doing": the current step,
+    """{"working", "helpers": waiting on helper agents, "doing": the current step,
     "finished": the last reply said nothing is left, "tokens": its context}."""
     paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
     if not paths:
@@ -113,8 +113,7 @@ def read(session, working):
         last = messages[-1]
         helpers = last["type"] == "assistant" and last["message"].get("stop_reason") == "end_turn"
         doing = helper_step(path) if helpers else last_step(messages)
-        # A row that always has a step keeps its height while the chat works.
-        return {"helpers": helpers, "doing": doing or "Thinking", "tokens": context(messages)}
+        return {"helpers": helpers, "working": True, "doing": doing, "tokens": context(messages)}
     for entry in reversed(messages):
         text = "".join(part["text"] for part in parts(entry, "text"))
         if entry["type"] == "assistant" and text:

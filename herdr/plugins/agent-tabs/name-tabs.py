@@ -14,9 +14,9 @@ per value, so each state has a value of its own ($waiting, $working, $helpers,
 $blocked, $done, $idle) and the title sits in one of them. ../../config.toml gives
 each its color.
 
-$since is how long a flagged chat has waited, once that is an hour. $detail is the
-line under the title, one value so that a narrow sidebar cuts only its end: what
-DETAIL lists, leaving out what a chat doesn't have.
+$detail is the line under the title, e.g. "internal 316k 2 subs · Draw site icons",
+one value so that a narrow sidebar cuts only its end: what DETAIL lists, leaving out
+what a chat doesn't have.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -52,14 +52,14 @@ ACCOUNTS = os.path.join(
     "claude/statusline-accounts.json",
 )
 LARGE_CONTEXT = 250_000
-# In order. Take one out to stop showing it.
+# In order, ahead of the current step. Take one out to stop showing it.
 DETAIL = (
     "folder",  # its space, unless that is the one most chats are in
+    "since",  # how long a flagged chat has waited, once that is an hour
     "agent",  # unless it is Claude
     "size",  # the context it holds, once that is large
     "helping",  # how many helper agents a working chat has running
     "leftover",  # what it left running in the background when it stopped
-    "doing",  # a working chat's current step, or its helper agents' while it waits
 )
 USUAL_SPACE = "instrument"
 STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
@@ -127,26 +127,27 @@ def background(pane, chat):
         # One from an earlier wait can still be in view once the chat works again.
         waits = chat.get("helpers") and re.findall(r"^\W{1,3}Waiting for (\d+) background agents? to finish", screen, re.M)
         count = int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
-        return {"helping": f"{count} helper{'s' * (count > 1)}" if count else ""}
+        return {"helping": f"{count} sub{'s' * (count > 1)}" if count else ""}
     left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (shell|background task)s?\b", screen, re.M)
     if not left:
         return {}
-    count, kind = int(left[-1][0]), "command" if left[-1][1] == "shell" else "task"
-    return {"leftover": f"{count} {kind}{'s' * (count > 1)} still running"}
+    count, kind = int(left[-1][0]), "cmd" if left[-1][1] == "shell" else "task"
+    return {"leftover": f"{count} {kind}{'s' * (count > 1)}"}
 
 
 def detail(pane, chat, space):
     tokens = chat.get("tokens", 0)
     known = {
-        "folder": space if space != USUAL_SPACE else "",
+        "folder": space.removeprefix(f"{USUAL_SPACE}-") if space != USUAL_SPACE else "",
+        "since": since(pane),
         "agent": pane["agent"] if pane["agent"] != "claude" else "",
         "size": f"{tokens // 1000}k" if tokens >= LARGE_CONTEXT else "",
-        "doing": " ".join(chat.get("doing", "").split()),
         **background(pane, chat),
     }
-    shown = " · ".join(known[part] for part in DETAIL if known.get(part))
-    # The elbow ties the line to the title above, since not every chat has one.
-    return cut(f"└ {shown}", 78) if shown else ""
+    facts = " ".join(known[part] for part in DETAIL if known.get(part))
+    # "Thinking" only holds the line open when there is nothing else to say.
+    step = " ".join(chat.get("doing", "").split()) or ("Thinking" if chat.get("working") and not facts else "")
+    return cut(" · ".join(filter(None, (facts, step))), 78)
 
 
 def tab_name(pane, chat):
@@ -241,7 +242,6 @@ def rename_all():
             set_values(
                 pane,
                 account=marks.get(pane["pane_id"], ""),
-                since=since(pane),
                 detail=detail(pane, chat, spaces[pane["workspace_id"]]),
             )
             # The title as the chat has it: an emoji someone put there is theirs.

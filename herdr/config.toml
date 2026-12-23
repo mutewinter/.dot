@@ -113,9 +113,10 @@ tab_bar_right = [
 # text. The agent-tabs plugin (./plugins/agent-tabs) puts the title in one of these
 # six values and Herdr drops the empty ones. $helpers is a chat waiting on helper
 # agents it started. $waiting leads with what its decisions take (✋ hands, ⏸️ a
-# decision, ⭐ a yes) and their count. $since is how long it has waited, and $account
-# the mark of a Claude account that has one. $detail, under the title, is what the
-# chat is doing and has running; the plugin's DETAIL list says what goes in it. Every
+# decision, ⭐ a yes) and their count, and $account is the mark of a Claude account that
+# has one. $detail, under the title, is everything else, kept terse: how long a flag
+# has waited, the chat's size, what it has running (subs are helper agents, cmds are
+# commands) and its current step. The plugin's DETAIL list says what goes in it. Every
 # title is brighter than any detail, so each chat reads as one entry whether or not
 # it has a second line.
 #
@@ -143,7 +144,6 @@ rows = [
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#c4c4c4", bold = false, dim = false },
-    { token = "$since", fg = "#949494", bold = false, dim = false },
     { token = "$account" },
   ],
   [{ token = "$detail", fg = "#868686", bold = false, dim = false }],
