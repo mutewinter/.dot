@@ -2,6 +2,7 @@
   "cleanupPeriodDays": 36500,
   "env": {
     "AGENT_BROWSER_IDLE_TIMEOUT_MS": "600000",
+    "ANTHROPIC_MODEL": "opus",
     "CLAUDE_CODE_SHELL": "/opt/homebrew/bin/bash"
   },
   "attribution": {
@@ -64,12 +65,13 @@
       "Bash(date *)"
     ],
     "deny": [
+      "Artifact",
       "mcp__claude-artifacts",
-      "mcp__claude_ai_Claude_Docs"
+      "mcp__claude_ai_Claude_Docs",
+      "mcp__claude_ai_Linear"
     ],
     "defaultMode": "bypassPermissions"
   },
-  "model": "opus",
   "skillOverrides": {
     "ai-sdk": "name-only",
     "find-skills": "user-invocable-only",
@@ -196,7 +198,7 @@
   },
   "enableWorkflows": true,
   "enabledPlugins": {
-    "linear@claude-plugins-official": true,
+    "linear@claude-plugins-official": false,
     "figma@claude-plugins-official": false,
     "slack@anthropic-plugin-directory": true,
     "notion@anthropic-plugin-directory": false
