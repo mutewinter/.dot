@@ -29,7 +29,8 @@ agents' while it waits on them), the decision a flagged one waits on, or how a s
 one ended. Ahead of that, as in "int 1h ⇡3 · Visitors by post", come its folder when that
 isn't the usual one, how long ago it stopped, and what it holds or waits on: a shared
 test machine, then a landing or CI and how far that is or a long job, or else its commits
-that aren't on main (⇡3). It has no emoji, which are for the marks above it.
+that aren't on main (⇡3). It has no emoji, which are for the marks above it. It is never
+empty, since Herdr drops an empty line and every row below would move.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -72,6 +73,7 @@ GAUGE = "▁▂▃▄▅▆▇█"
 FIRST_STEP = 3
 USUAL_SPACE = "instrument"
 SHORT_SPACES = {"internal": "int"}
+WORDLESS = {"working": "Thinking", "blocked": "Needs an answer", "done": "Done"}
 STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
 
@@ -174,7 +176,8 @@ def detail(pane, chat, space):
     # Commits on their way to main are what the landing says already.
     waits = chat.get("jobs") or chat.get("unlanded")
     facts = " ".join(filter(None, (folder, agent, ago, chat.get("machine"), waits)))
-    return cut(" · ".join(filter(None, (facts, brief(plain(words))))), 78)
+    line = cut(" · ".join(filter(None, (facts, brief(plain(words))))), 78)
+    return line or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
 
 
 def tab_name(pane, chat):
