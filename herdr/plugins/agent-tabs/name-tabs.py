@@ -23,13 +23,18 @@ overflows the sidebar.
 
 $detail is the line under it, in words: a working chat's current step (its helper
 agents' while it waits on them), the decision a flagged one waits on, or how a stopped
-one ended. Ahead of that, as in "int 1h ⇡3 · Visitors by post", come its folder when that
-isn't the usual one, how long ago it stopped, its running helper agents (↳2) or the
-commands it left running in the background (❯2), and what it holds or waits on: a shared
-test machine, then a landing or CI and how far that is or a long job, or else its commits
-that aren't on main (⇡3). The two counts change while a chat works, so in front of the
-title they would move it. The line has no emoji, which are for the marks above it. It is
-never empty, since Herdr drops an empty line and every row below would move.
+one ended. Ahead of that, as in "1h ⇡3 · Visitors by post", come how long ago it stopped,
+its running helper agents (↳2) or the commands it left running in the background (❯2), and
+what it holds or waits on: a shared test machine, then a landing or CI and how far that is
+or a long job, or else its commits that aren't on main (⇡3). The two counts change while a
+chat works, so in front of the title they would move it. The line has no emoji, which are
+for the marks above it. It is never empty, since Herdr drops an empty line and every row
+below would move.
+
+$heading is the space's name, on the first of its agents only, so that it heads them all.
+Herdr has no headings of its own: this one is a line of that agent's row. It indents a
+row's first line by one column and the rest by three, so a title with no heading above it
+is led by blanks to line up with one that has.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -70,8 +75,8 @@ ACCOUNTS = os.path.join(
     or os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/Dotfiles"),
     "claude/statusline-accounts.json",
 )
-USUAL_SPACE = "instrument"
-SHORT_SPACES = {"internal": "int"}
+# Herdr trims spaces from a value but not this blank, U+2800.
+TITLE_INDENT = "\u2800" * 2
 WORDLESS = {"working": "Thinking", "blocked": "Needs an answer", "done": "Done"}
 STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
@@ -176,7 +181,7 @@ def brief(text):
     return re.sub(r"\b(?:the|an?) ", "", opened)
 
 
-def detail(pane, chat, space):
+def detail(pane, chat):
     held = pane.get("tokens") or {}
     if flags(pane):
         ago, words = stopped(float(held.get("flagged_at") or 0)), held.get("asks", "")
@@ -184,12 +189,11 @@ def detail(pane, chat, space):
         ago, words = "", chat["doing"] or "Thinking"
     else:
         ago, words = stopped(chat.get("stopped")), chat.get("ending", "")
-    folder = SHORT_SPACES.get(space, space.removeprefix(f"{USUAL_SPACE}-")) if space != USUAL_SPACE else ""
     agent = pane["agent"] if pane["agent"] != "claude" else ""
     # Commits on their way to main are what the landing says already.
     waits = chat.get("jobs") or chat.get("unlanded")
     count = behind(pane, chat) if chat else ""
-    facts = " ".join(filter(None, (folder, agent, ago, count, chat.get("machine"), waits)))
+    facts = " ".join(filter(None, (agent, ago, count, chat.get("machine"), waits)))
     line = cut(" · ".join(filter(None, (facts, brief(plain(words))))), 78)
     return line or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
 
@@ -297,6 +301,10 @@ def rename(run, only=None):
                 chat["jobs"] = jobs.running(running[pane["pane_id"]][0], children)
             chat["machine"] = held.get(pane["agent_session"]["value"], "")
     spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
+    firsts = {}
+    for pane in snapshot["panes"]:
+        if pane.get("agent"):
+            firsts.setdefault(pane["workspace_id"], pane["pane_id"])
     after = dict(before) if only else {}
 
     def give(kind, key, shown, name):
@@ -315,10 +323,12 @@ def rename(run, only=None):
             tab = next(t for t in snapshot["tabs"] if t["tab_id"] == pane["tab_id"])
             give("tab", tab["tab_id"], tab["label"], tab_name(pane, chat))
         if pane.get("agent"):
+            first = firsts[pane["workspace_id"]] == pane["pane_id"]
             set_values(
                 pane,
+                heading=spaces[pane["workspace_id"]].upper() if first else "",
                 account=running.get(pane["pane_id"], ("", ""))[1],
-                detail=detail(pane, chat, spaces[pane["workspace_id"]]),
+                detail=detail(pane, chat),
             )
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
@@ -326,7 +336,7 @@ def rename(run, only=None):
             # not been seen stands out; one that has keeps its mark in the idle color.
             unseen = flags(pane) and pane["agent_status"] == "done"
             shown = "waiting" if unseen else "helpers" if chat.get("helpers") else state(pane)
-            set_title("pane", pane["pane_id"], pane, shown, lead(pane, chat) + name)
+            set_title("pane", pane["pane_id"], pane, shown, ("" if first else TITLE_INDENT) + lead(pane, chat) + name)
     for space in snapshot["workspaces"]:
         working = [
             pane for pane in snapshot["panes"]
