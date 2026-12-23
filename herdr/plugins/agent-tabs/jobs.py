@@ -69,9 +69,10 @@ def stage(line, landing):
     """(how far along, in words) for a landing, or for CI on what one pushed. ⇡ is
     code not on main yet, as in transcript.unlanded."""
     jobs = re.search(r"(\d+) of (\d+) jobs done", line)
-    if jobs:
+    if jobs and int(jobs[2]):
         return int(jobs[1]) / int(jobs[2]), f"CI {jobs[1]}/{jobs[2]}"
-    if "waiting for CI to start" in line or "running CI on this change" in line:
+    # CI says 0 of 0 until its jobs exist.
+    if jobs or "waiting for CI to start" in line or "running CI on this change" in line:
         return 0, "CI queued"
     if not landing:
         return 0, "CI"
