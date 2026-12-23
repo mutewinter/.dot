@@ -8,11 +8,17 @@ agent's state.
 
 A decision is one the `decisions` script flagged ($flags on the pane, a symbol for
 what it takes and the count). The dots are emoji because Herdr takes no color for a
-tab: 🟡 working, 🔵 waiting on helper agents, 🔴 blocked, 🟢 done, and 🏁 for a chat
-whose last reply said nothing is left. The sidebar does take colors, but only one
-per value, so each state has a value of its own ($waiting, $working, $helpers,
-$blocked, $done, $idle) and the title sits in one of them. ../../config.toml gives
-each its color. $waiting is a decision whose chat has not been opened since it stopped.
+tab, and stand for the states below, with 🏁 for a chat whose last reply said nothing is
+left. The sidebar does take colors, but only one per value, so each state has a value of
+its own and the title sits in one of them. ../../config.toml gives each its color.
+
+  $working     🟡  taking a step
+  $helpers     🔵  waiting on helper agents, and carries on by itself
+  $background  🔵  stopped, with commands it started still running
+  $waiting     ⚪  stopped and the user's turn, until they reply: opening it isn't enough
+  $blocked     🔴  can't go on without an answer
+  $done        🟢  finished and not opened yet
+  $idle            finished and opened, or not started
 
 A title is led by marks for what else there is to know, in front because a title often
 overflows the sidebar.
@@ -67,7 +73,7 @@ import transcript
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
 SOCKET = os.environ.get("HERDR_SOCKET_PATH", os.path.expanduser("~/.config/herdr/herdr.sock"))
-DOTS = {"working": "🟡", "helpers": "🔵", "blocked": "🔴", "done": "🟢"}
+DOTS = {"working": "🟡", "helpers": "🔵", "background": "🔵", "waiting": "⚪", "blocked": "🔴", "done": "🟢"}
 # Herdr draws no tab narrower than a name this wide.
 TAB_COLUMNS = 4
 ACCOUNTS = os.path.join(
@@ -78,7 +84,7 @@ ACCOUNTS = os.path.join(
 # Herdr trims spaces from a value but not this blank, U+2800.
 TITLE_INDENT = "\u2800" * 2
 WORDLESS = {"working": "Thinking", "blocked": "Needs an answer", "done": "Done"}
-STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
+STATES = ("waiting", "working", "helpers", "background", "blocked", "done", "idle")
 
 
 def herdr(*args):
@@ -127,6 +133,21 @@ def flags(pane):
     if pane["agent_status"] == "working":
         return ""
     return (pane.get("tokens") or {}).get("flags", "")
+
+
+def chat_state(pane, chat):
+    """Whose turn it is, which Herdr doesn't know: it calls a stopped agent done until its
+    pane is opened and idle from then on."""
+    status = state(pane)
+    if status == "working":
+        return "helpers" if chat.get("helpers") else "working"
+    if status == "blocked":
+        return "blocked"
+    if flags(pane):
+        return "waiting"
+    if chat.get("behind"):
+        return "background"
+    return "waiting" if chat.get("stopped") and not chat.get("finished") else status
 
 
 def stopped(when):
@@ -192,8 +213,7 @@ def detail(pane, chat):
     agent = pane["agent"] if pane["agent"] != "claude" else ""
     # Commits on their way to main are what the landing says already.
     waits = chat.get("jobs") or chat.get("unlanded")
-    count = behind(pane, chat) if chat else ""
-    facts = " ".join(filter(None, (agent, ago, count, chat.get("machine"), waits)))
+    facts = " ".join(filter(None, (agent, ago, chat.get("behind"), chat.get("machine"), waits)))
     line = cut(" · ".join(filter(None, (facts, brief(plain(words))))), 78)
     return line or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
 
@@ -206,7 +226,7 @@ def tab_name(pane, chat):
         elif chat.get("finished"):
             mark = "🏁"
         else:
-            mark = DOTS.get("helpers" if chat.get("helpers") else pane["agent_status"], "")
+            mark = DOTS.get(chat_state(pane, chat), "")
     return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
@@ -296,6 +316,9 @@ def rename(run, only=None):
         chats = {pane["pane_id"]: read_chat(pane, clicks) for pane in panes if pane.get("agent")}
     for pane in panes:
         chat = chats.get(pane["pane_id"])
+        if chat:
+            with run.part("read"):
+                chat["behind"] = behind(pane, chat)
         if chat and pane["pane_id"] in running:
             with run.part("jobs"):
                 chat["jobs"] = jobs.running(running[pane["pane_id"]][0], children)
@@ -332,10 +355,7 @@ def rename(run, only=None):
             )
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
-            # Herdr calls an agent done until its pane is opened, so only a flag that has
-            # not been seen stands out; one that has keeps its mark in the idle color.
-            unseen = flags(pane) and pane["agent_status"] == "done"
-            shown = "waiting" if unseen else "helpers" if chat.get("helpers") else state(pane)
+            shown = chat_state(pane, chat)
             set_title("pane", pane["pane_id"], pane, shown, ("" if first else TITLE_INDENT) + lead(pane, chat) + name)
     for space in snapshot["workspaces"]:
         working = [
