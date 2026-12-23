@@ -20,16 +20,16 @@ overflows the sidebar.
   ✋⏸️⭐    what its decisions take, counted above one, or 🏁 when nothing is left
   📐2📄   what it made that hasn't been opened: 📐 wireframes, 📄 pages, 📝 write-ups,
           🖼️ images, 🎬 video, counted above one
-  ↳2      helper agents running
-  ❯2      commands it left running in the background when it stopped
 
 $detail is the line under it, in words: a working chat's current step (its helper
 agents' while it waits on them), the decision a flagged one waits on, or how a stopped
 one ended. Ahead of that, as in "int 1h ⇡3 · Visitors by post", come its folder when that
-isn't the usual one, how long ago it stopped, and what it holds or waits on: a shared
+isn't the usual one, how long ago it stopped, its running helper agents (↳2) or the
+commands it left running in the background (❯2), and what it holds or waits on: a shared
 test machine, then a landing or CI and how far that is or a long job, or else its commits
-that aren't on main (⇡3). It has no emoji, which are for the marks above it. It is never
-empty, since Herdr drops an empty line and every row below would move.
+that aren't on main (⇡3). The two counts change while a chat works, so in front of the
+title they would move it. The line has no emoji, which are for the marks above it. It is
+never empty, since Herdr drops an empty line and every row below would move.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -142,27 +142,26 @@ def read_chat(pane, clicks):
     return transcript.read(session["value"], pane["agent_status"] == "working", clicks)
 
 
-def running(pane, chat):
-    """The helper agents and commands behind a chat, by Claude Code's own status
-    lines: its files don't record one that was cut off."""
+def behind(pane, chat):
+    """The count of helper agents or commands running behind a chat, by Claude Code's
+    own status lines: its files don't record one that was cut off."""
     screen = (ask("pane.read", pane_id=pane["pane_id"], source="detection").get("read") or {}).get("text", "")
     if pane["agent_status"] == "working":
         # One from an earlier wait can still be in view once the chat works again.
         waits = chat.get("helpers") and re.findall(r"^\W{1,3}Waiting for (\d+) background agents? to finish", screen, re.M)
-        return "↳", int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
-    left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (?:shell|background task)s?\b", screen, re.M)
-    return "❯", int(left[-1]) if left else 0
+        symbol, count = "↳", int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
+    else:
+        left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (?:shell|background task)s?\b", screen, re.M)
+        symbol, count = "❯", int(left[-1]) if left else 0
+    return f"{symbol}{count}" if count else ""
 
 
 def lead(pane, chat):
     """The marks in front of a title."""
     if not chat:
         return ""
-    symbol, count = running(pane, chat)
     marks = flags(pane) or ("🏁" if chat.get("finished") else "")
     marks += chat.get("unopened", "")
-    if count:
-        marks += f"{symbol}{count}"
     # A count would read as part of the mark after it.
     marks = re.sub(r"(\d)(?=\D)", r"\1 ", marks)
     return f"{marks} " if marks else ""
@@ -192,7 +191,8 @@ def detail(pane, chat, space):
     agent = pane["agent"] if pane["agent"] != "claude" else ""
     # Commits on their way to main are what the landing says already.
     waits = chat.get("jobs") or chat.get("unlanded")
-    facts = " ".join(filter(None, (folder, agent, ago, chat.get("machine"), waits)))
+    count = behind(pane, chat) if chat else ""
+    facts = " ".join(filter(None, (folder, agent, ago, count, chat.get("machine"), waits)))
     line = cut(" · ".join(filter(None, (facts, brief(plain(words))))), 78)
     return line or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
 
