@@ -17,7 +17,6 @@ each its color. $waiting is a decision whose chat has not been opened since it s
 A title is led by marks for what else there is to know, in front because a title often
 overflows the sidebar.
 
-  ▁ to █  how big the chat is, by the messages sent in it
   ✋⏸️⭐    what its decisions take, counted above one, or 🏁 when nothing is left
   📐2📄   what it made that hasn't been opened: 📐 wireframes, 📄 pages, 📝 write-ups,
           🖼️ images, 🎬 video, counted above one
@@ -49,6 +48,7 @@ import fcntl
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -57,10 +57,12 @@ import unicodedata
 sys.dont_write_bytecode = True
 import artifacts
 import jobs
+import timing
 import transcript
 
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
+SOCKET = os.environ.get("HERDR_SOCKET_PATH", os.path.expanduser("~/.config/herdr/herdr.sock"))
 DOTS = {"working": "🟡", "helpers": "🔵", "blocked": "🔴", "done": "🟢"}
 # Herdr draws no tab narrower than a name this wide.
 TAB_COLUMNS = 4
@@ -69,10 +71,6 @@ ACCOUNTS = os.path.join(
     or os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/Dotfiles"),
     "claude/statusline-accounts.json",
 )
-GAUGE = "▁▂▃▄▅▆▇█"
-# Messages sent that fill the first step. Each step after holds twice as many, so
-# short chats still differ and the last starts at 192.
-FIRST_STEP = 3
 USUAL_SPACE = "instrument"
 SHORT_SPACES = {"internal": "int"}
 WORDLESS = {"working": "Thinking", "blocked": "Needs an answer", "done": "Done"}
@@ -83,6 +81,22 @@ STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
 def herdr(*args):
     return subprocess.run([HERDR, *args], capture_output=True, text=True, timeout=10)
+
+
+def ask(method, **params):
+    """A request on Herdr's socket, without starting its command for each chat."""
+    with socket.socket(socket.AF_UNIX) as link:
+        link.settimeout(10)
+        link.connect(SOCKET)
+        link.sendall((json.dumps({"id": "agent-tabs", "method": method, "params": params}) + "\n").encode())
+        reply = b""
+        while not reply.endswith(b"\n"):
+            part = link.recv(1 << 16)
+            if not part:
+                break
+            reply += part
+    # A pane can close between the snapshot and a request about it.
+    return json.loads(reply).get("result") or {}
 
 
 def cut(text, columns):
@@ -121,17 +135,17 @@ def stopped(when):
     return f"{hours}h" if hours < 48 else f"{hours // 24}d"
 
 
-def read_chat(pane, counted, clicks):
+def read_chat(pane, clicks):
     session = pane.get("agent_session") or {}
     if session.get("agent") != "claude" or session.get("kind") != "id":
         return {}
-    return transcript.read(session["value"], pane["agent_status"] == "working", counted, clicks)
+    return transcript.read(session["value"], pane["agent_status"] == "working", clicks)
 
 
 def running(pane, chat):
     """The helper agents and commands behind a chat, by Claude Code's own status
     lines: its files don't record one that was cut off."""
-    screen = herdr("pane", "read", pane["pane_id"], "--source", "detection").stdout
+    screen = (ask("pane.read", pane_id=pane["pane_id"], source="detection").get("read") or {}).get("text", "")
     if pane["agent_status"] == "working":
         # One from an earlier wait can still be in view once the chat works again.
         waits = chat.get("helpers") and re.findall(r"^\W{1,3}Waiting for (\d+) background agents? to finish", screen, re.M)
@@ -144,7 +158,6 @@ def lead(pane, chat):
     """The marks in front of a title."""
     if not chat:
         return ""
-    gauge = GAUGE[min(len(GAUGE) - 1, (chat["sent"] // FIRST_STEP).bit_length())]
     symbol, count = running(pane, chat)
     marks = flags(pane) or ("🏁" if chat.get("finished") else "")
     marks += chat.get("unopened", "")
@@ -152,7 +165,7 @@ def lead(pane, chat):
         marks += f"{symbol}{count}"
     # A count would read as part of the mark after it.
     marks = re.sub(r"(\d)(?=\D)", r"\1 ", marks)
-    return f"{gauge} {marks} " if marks else f"{gauge} "
+    return f"{marks} " if marks else ""
 
 
 def plain(text):
@@ -267,23 +280,26 @@ def event_pane():
     return (event.get("data") or {}).get("pane_id")
 
 
-def rename(only=None):
+def rename(run, only=None):
     """Names and colors every pane, or the one given, and the spaces."""
     before = load("names.json")
-    snapshot = json.loads(herdr("api", "snapshot").stdout)["result"]["snapshot"]
+    with run.part("snapshot"):
+        snapshot = ask("session.snapshot")["snapshot"]
     sorter = [pane for pane in snapshot["panes"] if pane.get("agent") == "sort-chats"]
     snapshot["panes"] = [pane for pane in snapshot["panes"] if pane not in sorter]
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
-    running, children = claudes(), jobs.processes()
-    held = jobs.machines(children)
-    counted, clicks = load("sent.json"), artifacts.opened()
+    with run.part("processes"):
+        running, children = claudes(), jobs.processes()
+        held = jobs.machines(children)
+    clicks = artifacts.opened()
     panes = [pane for pane in snapshot["panes"] if only in (None, pane["pane_id"])]
-    chats = {pane["pane_id"]: read_chat(pane, counted, clicks) for pane in panes if pane.get("agent")}
-    save("sent.json", counted)
+    with run.part("read"):
+        chats = {pane["pane_id"]: read_chat(pane, clicks) for pane in panes if pane.get("agent")}
     for pane in panes:
         chat = chats.get(pane["pane_id"])
         if chat and pane["pane_id"] in running:
-            chat["jobs"] = jobs.running(running[pane["pane_id"]][0], children)
+            with run.part("jobs"):
+                chat["jobs"] = jobs.running(running[pane["pane_id"]][0], children)
             chat["machine"] = held.get(pane["agent_session"]["value"], "")
     spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
     after = dict(before) if only else {}
@@ -337,8 +353,11 @@ def main():
     os.makedirs(STATE, exist_ok=True)
     with open(f"{STATE}/lock", "w") as lock:
         # Events come in bursts; each run waits its turn and reads a fresh snapshot.
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        rename(event_pane())
+        only = event_pane()
+        with timing.Run("one-chat" if only else "all-chats") as run:
+            with run.part("wait"):
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            rename(run, only)
 
 
 main()

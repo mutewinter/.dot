@@ -25,7 +25,11 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
+
+sys.dont_write_bytecode = True
+import timing
 
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
 STATE = os.path.expanduser("~/.local/state/agent-tabs/machine.json")
@@ -132,20 +136,25 @@ def show(shown):
             run(HERDR, "workspace", "report-metadata", space["workspace_id"], "--source", "space-status", *change, *keep)
 
 
-def main():
+def main(run_time):
     try:
         with open(STATE) as stored:
             held = json.load(stored)
     except (OSError, ValueError):
         held = {}
-    read = measure()
+    with run_time.part("measure"):
+        read = measure()
     levels = judge(read, held, time.time())
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     with open(f"{STATE}.new", "w") as stored:
         json.dump(held, stored)
     os.replace(stored.name, STATE)
-    show(values(read, levels, run(USAGE).strip()))
+    with run_time.part("plans"):
+        plans = run(USAGE).strip()
+    with run_time.part("show"):
+        show(values(read, levels, plans))
 
 
 if __name__ == "__main__":
-    main()
+    with timing.Run("space-status") as run_time:
+        main(run_time)

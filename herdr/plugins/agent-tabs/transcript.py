@@ -13,20 +13,32 @@ from datetime import datetime
 import artifacts
 
 PROJECTS = os.path.expanduser("~/.claude/projects")
-# Enough for the last messages even when one holds a long tool result.
-TAIL_BYTES = 400_000
+# How much of the end to read: more each time until it holds enough messages, since
+# Claude Code also stores its requests there, megabytes at a time.
+TAIL_BYTES = (400_000, 3_000_000, 24_000_000)
+ENOUGH_MESSAGES = 20
 
 
 def entries(path):
     """The messages at the end of a transcript, oldest first."""
-    try:
-        with open(path, "rb") as stored:
-            stored.seek(max(0, os.path.getsize(path) - TAIL_BYTES))
-            lines = stored.read().split(b"\n")
-    except OSError:
-        return []
+    for size in TAIL_BYTES:
+        try:
+            with open(path, "rb") as stored:
+                start = max(0, os.path.getsize(path) - size)
+                stored.seek(start)
+                found = messages_in(stored.read().split(b"\n"))
+        except OSError:
+            return []
+        if start == 0 or len(found) >= ENOUGH_MESSAGES:
+            break
+    return found
+
+
+def messages_in(lines):
     found = []
     for line in lines:
+        if b'"message":{' not in line:
+            continue
         # The first line is usually cut, and the last may still be being written.
         try:
             entry = json.loads(line)
@@ -114,36 +126,11 @@ def unlanded(messages):
     return ""
 
 
-def sent(path, counted):
-    """How many messages the person has sent in a chat, their size of it: files grow
-    with screenshots and logs. `counted` keeps {path: [bytes read, messages]} so that
-    a run reads only what is new."""
-    done, count = counted.get(path, (0, 0))
-    if done > os.path.getsize(path):
-        done, count = 0, 0
-    with open(path, "rb") as stored:
-        stored.seek(done)
-        for line in stored:
-            if not line.endswith(b"\n"):
-                break
-            done += len(line)
-            # One sent while Claude works is stored as an attachment.
-            if b'"kind":"human"' not in line:
-                continue
-            try:
-                count += json.loads(line).get("type") in ("user", "attachment")
-            except ValueError:
-                continue
-    counted[path] = [done, count]
-    return count
-
-
-def read(session, working, counted, clicks):
+def read(session, working, clicks):
     """{"working", "helpers": waiting on helper agents, "doing": the current step,
     "finished": the last reply said nothing is left, "ending": how that reply sums
-    itself up, "stopped": when it came, "sent": messages the person has sent,
-    "unlanded": code not on main, "unopened": what it made that has not been opened, going
-    by when each place last was}."""
+    itself up, "stopped": when it came, "unlanded": code not on main,
+    "unopened": what it made that has not been opened, going by when each place last was}."""
     paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
     if not paths:
         return {}
@@ -151,12 +138,12 @@ def read(session, working, counted, clicks):
     messages = [entry for entry in entries(path) if not entry.get("isSidechain")]
     if not messages:
         return {}
-    size, unopened = sent(path, counted), artifacts.unopened(messages, clicks)
+    unopened = artifacts.unopened(messages, clicks)
     if working:
         last = messages[-1]
         helpers = last["type"] == "assistant" and last["message"].get("stop_reason") == "end_turn"
         doing = helper_step(path) if helpers else last_step(messages)
-        return {"helpers": helpers, "working": True, "doing": doing, "sent": size, "unopened": unopened}
+        return {"helpers": helpers, "working": True, "doing": doing, "unopened": unopened}
     for entry in reversed(messages):
         text = "".join(part["text"] for part in parts(entry, "text"))
         if entry["type"] == "assistant" and text:
@@ -165,8 +152,7 @@ def read(session, working, counted, clicks):
                 "finished": bool(re.search(r"^🏁", text, re.M)),
                 "ending": ending(text),
                 "stopped": when,
-                "sent": size,
                 "unlanded": unlanded(messages),
                 "unopened": unopened,
             }
-    return {"sent": size, "unopened": unopened}
+    return {"unopened": unopened}
