@@ -2,7 +2,7 @@ id = "agent-tabs"
 name = "Agent tabs"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
-description = "Keep tab names minimal and color sidebar rows by agent state"
+description = "Keep tab names minimal, color sidebar rows by agent state, and show machine status under the space in focus"
 platforms = ["macos"]
 
 [[startup]]
@@ -11,6 +11,10 @@ command = ["./name-tabs.py"]
 [[events]]
 on = "pane.agent_status_changed"
 command = ["./name-tabs.py"]
+
+[[events]]
+on = "workspace.focused"
+command = ["./space-status.sh"]
 
 [[events]]
 on = "pane.agent_detected"

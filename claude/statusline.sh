@@ -2,7 +2,7 @@
 # Claude Code status line: CI the session is waiting on and, outside Herdr, plan
 # usage of every account this machine runs, e.g.
 # "pile of turtles 7d 100% · old habit 5h 34% 7d 61%", in a fixed order. Herdr
-# shows usage once in its tab bar (../herdr/claude-usage.sh), and Claude Code
+# shows usage once in its sidebar (../herdr/claude-usage.sh), and Claude Code
 # drops the line when this prints nothing, which leaves it to the chat.
 # The session's own account is a pill filled with its color; the others show
 # their name in that color and the numbers their own sessions last saved, with
@@ -15,7 +15,7 @@
 # ANSI 256-color indexes: "pill" fills the session's own account, "text" names
 # the others. Any field an account lacks falls back to its key and gray. "mark" is
 # for ../herdr/plugins/agent-tabs, which shows it after the title of a chat on
-# that account, and "usage_mark" for the tab bar.
+# that account, and "usage_mark" for the usage in its sidebar.
 input=$(cat)
 
 config_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}

@@ -12,7 +12,7 @@ tab: 🟡 working, 🔵 waiting on helper agents, 🔴 blocked, 🟢 done, and �
 whose last reply said nothing is left. The sidebar does take colors, but only one
 per value, so each state has a value of its own ($waiting, $working, $helpers,
 $blocked, $done, $idle) and the title sits in one of them. ../../config.toml gives
-each its color.
+each its color. $waiting is a decision whose chat has not been opened since it stopped.
 
 A title is led by marks for what else there is to know, in front because a title often
 overflows the sidebar.
@@ -279,7 +279,10 @@ def rename_all():
             )
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
-            shown = "waiting" if flags(pane) else "helpers" if chat.get("helpers") else state(pane)
+            # Herdr calls an agent done until its pane is opened, so only a flag that has
+            # not been seen stands out; one that has keeps its mark in the idle color.
+            unseen = flags(pane) and pane["agent_status"] == "done"
+            shown = "waiting" if unseen else "helpers" if chat.get("helpers") else state(pane)
             set_title("pane", pane["pane_id"], pane, shown, lead(pane, chat) + name)
     for space in snapshot["workspaces"]:
         working = [

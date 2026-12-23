@@ -91,27 +91,24 @@ status_indicators = "symbols"
 # Claude's own session title anyway.
 prompt_new_tab_name = false
 
-# The right edge of the tab bar holds Claude plan usage per account, system load,
-# free disk space and the zoom flag. The clock
-# and hostname went back to the tabs, which need the width more than a second
-# copy of what the menu bar already shows.
+# The right edge of the tab bar holds only the zoom flag: tabs are dragged to sort the
+# agents, and Herdr draws each nine columns wide at least, so any text here costs tabs.
 #
-# The load entry refreshes every five seconds on the Herdr server.
-#
-# The first entry prints nothing. It is here for its timer: every twenty seconds it
-# sets the count of waiting decisions that leads an agent's sidebar row below. The
-# work runs behind it because Herdr stops an entry's command after two seconds.
+# The first two entries print nothing. They are here for their timers, which run on the
+# Herdr server: one sets the count of waiting decisions that leads an agent's sidebar row
+# below, the other the line of machine status under the space in focus. The work runs
+# behind them because Herdr stops an entry's command after two seconds.
 tab_bar_right = [
   { type = "command", interval_seconds = 20, command = "$HOME/.local/bin/decisions --refresh-behind" },
-  { type = "command", interval_seconds = 20, command = "$HOME/.config/herdr/claude-usage.sh" },
-  { type = "command", interval_seconds = 5, command = "$HOME/.config/herdr/system-load.sh" },
+  { type = "command", interval_seconds = 10, command = "$HOME/.dot/herdr/plugins/agent-tabs/space-status.sh --behind" },
   { type = "zoom" },
 ]
 
 # A row is the session summary Claude Code and Codex write to the terminal title,
 # colored by the agent's state. The agent-tabs plugin (./plugins/agent-tabs) puts the
-# title in one of these six values and Herdr drops the empty ones. $helpers is a chat
-# waiting on helper agents it started. The marks in front of a title are in the
+# title in one of these six values and Herdr drops the empty ones. $waiting is a chat with
+# a decision that has not been opened since it stopped, $helpers one waiting on helper
+# agents it started. The marks in front of a title are in the
 # plugin's opening comment. $account is the mark of a Claude account that has one.
 # $detail, under the title, is in words: the current step, the decision a flag waits
 # on, or how a stopped chat ended. The size bar that leads every title is as wide as the
@@ -148,7 +145,8 @@ rows = [
   [{ token = "$detail", fg = "#868686", bold = false, dim = false }],
 ]
 
-# The space's name in the same colors.
+# The space's name in the same colors. $status is on the space in focus: this machine's
+# memory, Claude plan usage per account, free disk and CPU (./plugins/agent-tabs/space-status.sh).
 [ui.sidebar.spaces]
 rows = [
   [
@@ -160,6 +158,7 @@ rows = [
     { token = "$idle", fg = "#949494", bold = false, dim = false },
   ],
   ["branch", "git_status"],
+  [{ token = "$status", fg = "#c4c4c4", bold = false, dim = false }],
 ]
 
 # Too many agents run here for either chime to mean anything: completions land
