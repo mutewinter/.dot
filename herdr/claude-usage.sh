@@ -1,6 +1,6 @@
 #!/bin/sh
 # How much of its plan each Claude account has used, e.g. "🐢42% 🔵26%", for the status
-# under a space in Herdr's sidebar (./plugins/agent-tabs/space-status.sh), from the numbers
+# under a space in Herdr's sidebar (./plugins/agent-tabs/space-status.py), from the numbers
 # ../claude/usage-poll.sh and ../claude/statusline.sh save. Of an account's
 # windows (five hours, seven days) it shows the one closest to its limit, and a
 # window past its reset counts as 0%. Prints nothing until an account has numbers.

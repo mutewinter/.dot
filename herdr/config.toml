@@ -100,7 +100,7 @@ prompt_new_tab_name = false
 # entry, being too slow for Herdr's time limit.
 tab_bar_right = [
   { type = "command", interval_seconds = 10, command = "$HOME/.local/bin/decisions --refresh-behind" },
-  { type = "command", interval_seconds = 5, timeout_seconds = 5, command = "$HOME/.dot/herdr/plugins/agent-tabs/space-status.sh" },
+  { type = "command", interval_seconds = 5, timeout_seconds = 5, command = "$HOME/.dot/herdr/plugins/agent-tabs/space-status.py" },
   { type = "zoom" },
 ]
 
@@ -146,9 +146,10 @@ rows = [
 ]
 
 # The space's name in the same colors, on one line with no branch so that the list stays
-# short. The space in focus also has this machine's status: $cpu, and under it $status,
-# which is memory, Claude plan usage per account and free disk
-# (./plugins/agent-tabs/space-status.sh).
+# short. The space in focus also has this machine's status, from
+# ./plugins/agent-tabs/space-status.py: Claude plan usage per account, then memory, CPU
+# and free disk in gray. A bad number turns up in its yellow or red value, with the
+# programs behind it on a line of their own.
 [ui.sidebar.spaces]
 rows = [
   [
@@ -158,9 +159,22 @@ rows = [
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#949494", bold = false, dim = false },
-    { token = "$cpu", fg = "#949494", bold = false, dim = false },
+    { token = "$plans", fg = "#949494", bold = false, dim = false },
   ],
-  [{ token = "$status", fg = "#c4c4c4", bold = false, dim = false }],
+  [
+    { token = "$mem", fg = "#949494", bold = false, dim = false },
+    { token = "$mem_warn", fg = "#fad07a", bold = true, dim = false },
+    { token = "$mem_bad", fg = "#e27373", bold = true, dim = false },
+    { token = "$cpu", fg = "#949494", bold = false, dim = false },
+    { token = "$cpu_warn", fg = "#fad07a", bold = true, dim = false },
+    { token = "$disk", fg = "#949494", bold = false, dim = false },
+    { token = "$disk_warn", fg = "#fad07a", bold = true, dim = false },
+    { token = "$disk_bad", fg = "#e27373", bold = true, dim = false },
+  ],
+  [
+    { token = "$cause_warn", fg = "#fad07a", bold = true, dim = false },
+    { token = "$cause_bad", fg = "#e27373", bold = true, dim = false },
+  ],
 ]
 
 # Too many agents run here for either chime to mean anything: completions land

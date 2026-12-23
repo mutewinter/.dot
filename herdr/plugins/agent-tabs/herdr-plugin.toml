@@ -19,7 +19,7 @@ command = ["./name-tabs.py"]
 
 [[events]]
 on = "workspace.focused"
-command = ["./space-status.sh"]
+command = ["./space-status.py"]
 
 [[events]]
 on = "pane.agent_detected"
