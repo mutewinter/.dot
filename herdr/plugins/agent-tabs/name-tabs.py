@@ -14,9 +14,17 @@ per value, so each state has a value of its own ($waiting, $working, $helpers,
 $blocked, $done, $idle) and the title sits in one of them. ../../config.toml gives
 each its color.
 
-$detail is the line under the title, e.g. "internal 316k 2 subs · Draw site icons",
-one value so that a narrow sidebar cuts only its end: what DETAIL lists, leaving out
-what a chat doesn't have.
+A title is led by marks for what else there is to know, in front because a title often
+overflows the sidebar. A count shows only above one.
+
+  ▁ to █  how full the chat is; at █ Claude Code is about to compact it
+  ✋⏸️⭐    what its decisions take, or 🏁 when nothing is left
+  ↳2      helper agents running
+  ❯2      commands it left running in the background when it stopped
+
+$detail is the line under it, in words: a working chat's current step (its helper
+agents' while it waits on them), the decision a flagged one waits on, or how a stopped
+one ended, after its folder when that isn't the usual one and how long ago it stopped.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -51,16 +59,9 @@ ACCOUNTS = os.path.join(
     or os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/Dotfiles"),
     "claude/statusline-accounts.json",
 )
-LARGE_CONTEXT = 250_000
-# In order, ahead of the current step. Take one out to stop showing it.
-DETAIL = (
-    "folder",  # its space, unless that is the one most chats are in
-    "since",  # how long a flagged chat has waited, once that is an hour
-    "agent",  # unless it is Claude
-    "size",  # the context it holds, once that is large
-    "helping",  # how many helper agents a working chat has running
-    "leftover",  # what it left running in the background when it stopped
-)
+GAUGE = "▁▂▃▄▅▆▇█"
+# Where Claude Code compacts most chats here, by the preTokens in their transcripts.
+FULL_CONTEXT = 367_000
 USUAL_SPACE = "instrument"
 STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
@@ -83,11 +84,7 @@ def title(pane):
     """What the pane holds, without the emoji and symbols its title may lead with."""
     if not pane.get("agent"):
         return os.path.basename(pane.get("foreground_cwd") or pane["cwd"]) or "/"
-    words = "".join(
-        c for c in pane.get("terminal_title_stripped") or ""
-        if unicodedata.category(c) not in ("So", "Sk", "Cf", "Mn")
-    ).split()
-    return " ".join(words) or pane["agent"]
+    return plain(pane.get("terminal_title_stripped") or "") or pane["agent"]
 
 
 def state(holder):
@@ -101,10 +98,9 @@ def flags(pane):
     return (pane.get("tokens") or {}).get("flags", "")
 
 
-def since(pane):
-    if not flags(pane):
-        return ""
-    hours = int((time.time() - float(pane["tokens"].get("flagged_at") or time.time())) / 3600)
+def stopped(when):
+    """How long ago, once that is an hour."""
+    hours = int((time.time() - when) / 3600) if when else 0
     if hours < 1:
         return ""
     return f"{hours}h" if hours < 48 else f"{hours // 24}d"
@@ -117,49 +113,58 @@ def read_chat(pane):
     return transcript.read(session["value"], pane["agent_status"] == "working")
 
 
-def background(pane, chat):
-    """What Claude Code's own status lines count as running behind the chat, which
-    its files can't say: they don't record a helper or command that was cut off."""
-    if pane.get("agent") != "claude":
-        return {}
+def running(pane, chat):
+    """The helper agents and commands behind a chat, by Claude Code's own status
+    lines: its files don't record one that was cut off."""
     screen = herdr("pane", "read", pane["pane_id"], "--source", "detection").stdout
     if pane["agent_status"] == "working":
         # One from an earlier wait can still be in view once the chat works again.
         waits = chat.get("helpers") and re.findall(r"^\W{1,3}Waiting for (\d+) background agents? to finish", screen, re.M)
-        count = int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
-        return {"helping": f"{count} sub{'s' * (count > 1)}" if count else ""}
-    left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (shell|background task)s?\b", screen, re.M)
-    if not left:
-        return {}
-    count, kind = int(left[-1][0]), "cmd" if left[-1][1] == "shell" else "task"
-    return {"leftover": f"{count} {kind}{'s' * (count > 1)}"}
+        return "↳", int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
+    left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (?:shell|background task)s?\b", screen, re.M)
+    return "❯", int(left[-1]) if left else 0
+
+
+def lead(pane, chat):
+    """The marks in front of a title."""
+    if not chat:
+        return ""
+    gauge = GAUGE[min(len(GAUGE) - 1, chat.get("tokens", 0) * len(GAUGE) // FULL_CONTEXT)]
+    symbol, count = running(pane, chat)
+    marks = flags(pane) or ("🏁" if chat.get("finished") else "")
+    if count:
+        marks += symbol + (str(count) if count > 1 else "")
+    return f"{gauge} {marks} " if marks else f"{gauge} "
+
+
+def plain(text):
+    """Text on one line, without emoji."""
+    return " ".join("".join(c for c in text if unicodedata.category(c) not in ("So", "Sk", "Cf", "Mn")).split())
 
 
 def detail(pane, chat, space):
-    tokens = chat.get("tokens", 0)
-    known = {
-        "folder": space.removeprefix(f"{USUAL_SPACE}-") if space != USUAL_SPACE else "",
-        "since": since(pane),
-        "agent": pane["agent"] if pane["agent"] != "claude" else "",
-        "size": f"{tokens // 1000}k" if tokens >= LARGE_CONTEXT else "",
-        **background(pane, chat),
-    }
-    facts = " ".join(known[part] for part in DETAIL if known.get(part))
-    # "Thinking" only holds the line open when there is nothing else to say.
-    step = " ".join(chat.get("doing", "").split()) or ("Thinking" if chat.get("working") and not facts else "")
-    return cut(" · ".join(filter(None, (facts, step))), 78)
+    held = pane.get("tokens") or {}
+    if flags(pane):
+        ago, words = stopped(float(held.get("flagged_at") or 0)), held.get("asks", "")
+    elif chat.get("working"):
+        ago, words = "", chat["doing"] or "Thinking"
+    else:
+        ago, words = stopped(chat.get("stopped")), chat.get("ending", "")
+    folder = space.removeprefix(f"{USUAL_SPACE}-") if space != USUAL_SPACE else ""
+    agent = pane["agent"] if pane["agent"] != "claude" else ""
+    return cut(" · ".join(filter(None, (folder, agent, ago, plain(words)))), 78)
 
 
 def tab_name(pane, chat):
-    lead = ""
+    mark = ""
     if pane.get("agent"):
         if flags(pane):
-            lead = flags(pane).rstrip("0123456789")
+            mark = flags(pane).rstrip("0123456789")
         elif chat.get("finished"):
-            lead = "🏁"
+            mark = "🏁"
         else:
-            lead = DOTS.get("helpers" if chat.get("helpers") else pane["agent_status"], "")
-    return lead + cut(title(pane), TAB_COLUMNS - (2 if lead else 0))
+            mark = DOTS.get("helpers" if chat.get("helpers") else pane["agent_status"], "")
+    return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
 def account_marks():
@@ -246,14 +251,8 @@ def rename_all():
             )
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
-            if flags(pane):
-                set_title("pane", pane["pane_id"], pane, "waiting", f"{flags(pane)} {name}")
-            elif chat.get("helpers"):
-                set_title("pane", pane["pane_id"], pane, "helpers", name)
-            elif chat.get("finished"):
-                set_title("pane", pane["pane_id"], pane, state(pane), f"🏁 {name}")
-            else:
-                set_title("pane", pane["pane_id"], pane, state(pane), name)
+            shown = "waiting" if flags(pane) else "helpers" if chat.get("helpers") else state(pane)
+            set_title("pane", pane["pane_id"], pane, shown, lead(pane, chat) + name)
     for space in snapshot["workspaces"]:
         working = [
             pane for pane in snapshot["panes"]

@@ -8,6 +8,7 @@ import glob
 import json
 import os
 import re
+from datetime import datetime
 
 PROJECTS = os.path.expanduser("~/.claude/projects")
 # Enough for the last messages even when one holds a long tool result.
@@ -86,6 +87,15 @@ def helper_step(path):
         return ""
 
 
+def ending(reply):
+    """The verdict its closing block ends on, or its first line without one."""
+    verdicts = re.findall(r"^(?:✅|🏁|🚧)\s*\*\*(.+?)\*\*", reply, re.M)
+    if verdicts:
+        return verdicts[-1].rstrip(":")
+    first = next((line for line in reply.splitlines() if line.strip()), "")
+    return re.sub(r"\[([^\]]*)\]\([^)]*\)|[*`#>]+", r"\1", first).strip()
+
+
 def context(messages):
     """How many tokens the chat held at its last reply."""
     for entry in reversed(messages):
@@ -101,7 +111,8 @@ def context(messages):
 
 def read(session, working):
     """{"working", "helpers": waiting on helper agents, "doing": the current step,
-    "finished": the last reply said nothing is left, "tokens": its context}."""
+    "finished": the last reply said nothing is left, "ending": how that reply sums
+    itself up, "stopped": when it came, "tokens": its context}."""
     paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
     if not paths:
         return {}
@@ -117,5 +128,11 @@ def read(session, working):
     for entry in reversed(messages):
         text = "".join(part["text"] for part in parts(entry, "text"))
         if entry["type"] == "assistant" and text:
-            return {"finished": bool(re.search(r"^🏁", text, re.M)), "tokens": context(messages)}
+            when = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00")).timestamp()
+            return {
+                "finished": bool(re.search(r"^🏁", text, re.M)),
+                "ending": ending(text),
+                "stopped": when,
+                "tokens": context(messages),
+            }
     return {"tokens": context(messages)}

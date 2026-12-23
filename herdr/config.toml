@@ -109,14 +109,13 @@ tab_bar_right = [
 ]
 
 # A row is the session summary Claude Code and Codex write to the terminal title,
-# colored by the agent's state, which leaves the width an icon would take to the
-# text. The agent-tabs plugin (./plugins/agent-tabs) puts the title in one of these
-# six values and Herdr drops the empty ones. $helpers is a chat waiting on helper
-# agents it started. $waiting leads with what its decisions take (✋ hands, ⏸️ a
-# decision, ⭐ a yes) and their count, and $account is the mark of a Claude account that
-# has one. $detail, under the title, is everything else, kept terse: how long a flag
-# has waited, the chat's size, what it has running (subs are helper agents, cmds are
-# commands) and its current step. The plugin's DETAIL list says what goes in it. Every
+# colored by the agent's state. The agent-tabs plugin (./plugins/agent-tabs) puts the
+# title in one of these six values and Herdr drops the empty ones. $helpers is a chat
+# waiting on helper agents it started. The marks in front of a title are in the
+# plugin's opening comment. $account is the mark of a Claude account that has one.
+# $detail, under the title, is in words: the current step, the decision a flag waits
+# on, or how a stopped chat ended. The gauge that leads every title is as wide as the
+# indent Herdr gives a second line, so the two start in the same column. Every
 # title is brighter than any detail, so each chat reads as one entry whether or not
 # it has a second line.
 #

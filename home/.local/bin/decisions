@@ -8,8 +8,8 @@ focus and, with --refresh, sets the count Herdr's sidebar shows beside a name.
 
   decisions          pick one in fzf: Enter goes to its pane, Ctrl-R reloads
   decisions --plain  print the list
-  decisions --refresh  give each pane its count as the sidebar's $flags, led by what
-                     the hardest one takes, then rename the tabs to match
+  decisions --refresh  give each pane the mark for what its hardest one takes as the
+                     sidebar's $flags, then rename the tabs to match
   decisions --refresh-behind  start a refresh and return at once
 """
 
@@ -137,19 +137,21 @@ def collect(agents):
 
 
 def show_flags(agents, rows):
-    """Sets each pane's $flags and $flagged_at, the time it stopped to wait; values
-    left unrefreshed expire by themselves."""
+    """Sets each pane's $flags (the hardest item's mark, and the count above one),
+    $asks (that item's name) and $flagged_at (when it stopped to wait). Values left
+    unrefreshed expire by themselves."""
     for agent in agents:
         pane = agent["pane_id"]
         flagged = [row for row in rows if row[2] == pane and not row[0]]
         if flagged:
-            symbol = min((takes(row[-1]) for row in flagged), key=TAKES.index)
+            hardest = min(flagged, key=lambda row: TAKES.index(takes(row[-1])))
+            count = str(len(flagged)) if len(flagged) > 1 else ""
             change = [
-                "--token", f"flags={symbol}{len(flagged)}",
+                "--token", f"flags={takes(hardest[-1])}{count}", "--token", f"asks={hardest[5]}",
                 "--token", f"flagged_at={int(started(flagged[0][1]))}", "--ttl-ms", "120000",
             ]
         elif "flags" in (agent.get("tokens") or {}):
-            change = ["--clear-token", "flags", "--clear-token", "flagged_at"]
+            change = ["--clear-token", "flags", "--clear-token", "asks", "--clear-token", "flagged_at"]
         else:
             continue
         subprocess.run(
