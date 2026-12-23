@@ -91,7 +91,8 @@ status_indicators = "symbols"
 # Claude's own session title anyway.
 prompt_new_tab_name = false
 
-# The right edge of the tab bar holds system load, free disk space and the zoom flag. The clock
+# The right edge of the tab bar holds Claude plan usage per account, system load,
+# free disk space and the zoom flag. The clock
 # and hostname went back to the tabs, which need the width more than a second
 # copy of what the menu bar already shows.
 #
@@ -102,6 +103,7 @@ prompt_new_tab_name = false
 # work runs behind it because Herdr stops an entry's command after two seconds.
 tab_bar_right = [
   { type = "command", interval_seconds = 20, command = "$HOME/.local/bin/decisions --refresh-behind" },
+  { type = "command", interval_seconds = 20, command = "$HOME/.config/herdr/claude-usage.sh" },
   { type = "command", interval_seconds = 5, command = "$HOME/.config/herdr/system-load.sh" },
   { type = "zoom" },
 ]

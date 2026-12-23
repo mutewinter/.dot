@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Claude Code status line: plan usage of every account this machine runs,
-# e.g. "pile of turtles 7d 100% · old habit 5h 34% 7d 61%", in a fixed order.
+# Claude Code status line: CI the session is waiting on and, outside Herdr, plan
+# usage of every account this machine runs, e.g.
+# "pile of turtles 7d 100% · old habit 5h 34% 7d 61%", in a fixed order. Herdr
+# shows usage once in its tab bar (../herdr/claude-usage.sh), and Claude Code
+# drops the line when this prints nothing, which leaves it to the chat.
 # The session's own account is a pill filled with its color; the others show
 # their name in that color and the numbers their own sessions last saved, with
 # a window past its reset as 0%.
@@ -12,7 +15,7 @@
 # ANSI 256-color indexes: "pill" fills the session's own account, "text" names
 # the others. Any field an account lacks falls back to its key and gray. "mark" is
 # for ../herdr/plugins/agent-tabs, which shows it after the title of a chat on
-# that account.
+# that account, and "usage_mark" for the tab bar.
 input=$(cat)
 
 config_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
@@ -28,13 +31,26 @@ if [[ -n "$limits" ]]; then
   mkdir -p "$cache"
   # Temp files left by a run cut off before its mv.
   find "$cache" -maxdepth 1 -type f -name '.*' -mmin +1 -delete 2> /dev/null
-  tmp=$(mktemp "$cache/.$key.XXXXXX") && printf '%s\n' "$limits" > "$tmp" && mv "$tmp" "$cache/$key.json"
+  # An idle session keeps handing over the numbers of its last request, so a
+  # window is saved only when it is a later one or has more used than the saved
+  # one. Reset times of one window can differ by a second.
+  saved_limits=$(jq -c . "$cache/$key.json" 2> /dev/null)
+  newest=$(jq -c --argjson saved "${saved_limits:-{\}}" '
+    def newer($a; $b):
+      if $a == null or $b == null then $a // $b
+      elif (($a.resets_at // 0) - ($b.resets_at // 0) | fabs) > 60 then [$a, $b] | max_by(.resets_at // 0)
+      else [$b, $a] | max_by(.used_percentage) end;
+    . as $new
+    | reduce (($new + $saved) | keys_unsorted[]) as $w ({}; .[$w] = newer($new[$w]; $saved[$w]))' <<< "$limits")
+  if [[ -n "$newest" && "$newest" != "$saved_limits" ]]; then
+    tmp=$(mktemp "$cache/.$key.XXXXXX") && printf '%s\n' "$newest" > "$tmp" && mv "$tmp" "$cache/$key.json"
+  fi
 fi
 
 # CI a background task of this session is waiting on (a repo's
 # `scripts/ci-state.ts --after <sha>`), so the session isn't closed before it
-# reports, ahead of the usage: "⏳ CI 8ef6deb9b 6m · ".
-ps -axo pid=,ppid=,etime=,args= | awk -v self=$$ '
+# reports: "⏳ CI 8ef6deb9b 6m · ".
+waiting=$(ps -axo pid=,ppid=,etime=,args= | awk -v self=$$ '
   function minutes(t,   p, n) {
     n = split(t, p, /[-:]/)
     return n == 4 ? p[1] * 1440 + p[2] * 60 + p[3] : n == 3 ? p[1] * 60 + p[2] : p[1] + 0
@@ -56,7 +72,12 @@ ps -axo pid=,ppid=,etime=,args= | awk -v self=$$ '
       for (p = pid; p > 1 && p != session; p = parent[p]) {}
       if (p == session) printf "⏳ CI %s %dm · ", substr(watch[pid], 1, 9), waited[pid]
     }
-  }'
+  }')
+if [[ -n "$HERDR_PANE_ID" ]]; then
+  printf '%s' "${waiting% · }"
+  exit
+fi
+printf '%s' "$waiting"
 
 shopt -s nullglob
 saved=("$cache"/*.json)

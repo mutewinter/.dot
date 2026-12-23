@@ -157,6 +157,7 @@ symlink "$DOT/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 # Herdr resolves relative sound paths from the real ~/.config/herdr, not through
 # the config symlink, so the sounds directory needs its own link.
 symlink "$DOT/herdr/sounds" "$HOME/.config/herdr/sounds"
+symlink "$DOT/herdr/claude-usage.sh" "$HOME/.config/herdr/claude-usage.sh"
 symlink "$DOT/herdr/system-load.sh" "$HOME/.config/herdr/system-load.sh"
 # Sheprd's own settings. Its other file there, config-gpui.toml, is defaults it
 # rewrites on each launch. Saves from the app write through the link.
