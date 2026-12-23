@@ -111,13 +111,16 @@ tab_bar_right = [
 # A row is the session summary Claude Code and Codex write to the terminal title,
 # colored by the agent's state, which leaves the width an icon would take to the
 # text. The agent-tabs plugin (./plugins/agent-tabs) puts the title in one of these
-# five values and Herdr drops the empty ones; $waiting leads with the count of
-# decisions waiting. $account follows with the mark of a Claude account that has one.
+# six values and Herdr drops the empty ones. $helpers is a chat waiting on helper
+# agents it started. $waiting leads with what its decisions take (✋ hands, ⏸️ a
+# decision, ⭐ a yes) and their count. $since is how long it has waited, and $account
+# the mark of a Claude account that has one. $doing, under the title, is a working
+# chat's current step. Take $since or $doing out of the row to turn it off.
 # The tab token is left out because prompt_new_tab_name above
 # generates bare numbers, which read like a shortcut and are not one.
 #
 # Token styles accept only literal hex, so these are ../ghostty/config's palette 3,
-# 1 and 2 spelled out, and palette 5 for the space, the way theme.custom.accent
+# 1, 14 and 2 spelled out, and palette 5 for the space, the way theme.custom.accent
 # above spells out palette 4. Accent itself is deliberately not reused here: it
 # marks selection, and a row would read as active.
 #
@@ -129,14 +132,17 @@ rows = [
   [
     { token = "$waiting", fg = "#ffffff", bold = true, dim = false },
     { token = "$working", fg = "#fad07a", bold = true, dim = false },
+    { token = "$helpers", fg = "#1ab2a8", bold = true, dim = false },
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#949494", bold = false, dim = false },
+    { token = "$since", fg = "#949494", bold = false, dim = false },
     { token = "$account" },
   ],
   [
     { token = "workspace", fg = "#c6b6ee", bold = false, dim = false, rules = [{ equals = "instrument", hide = true }] },
     { token = "agent", rules = [{ equals = "claude", hide = true }] },
+    { token = "$doing", fg = "#949494", bold = false, dim = false },
   ],
 ]
 
@@ -146,6 +152,7 @@ rows = [
   [
     { token = "$waiting", fg = "#ffffff", bold = true, dim = false },
     { token = "$working", fg = "#fad07a", bold = true, dim = false },
+    { token = "$helpers", fg = "#1ab2a8", bold = true, dim = false },
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#949494", bold = false, dim = false },

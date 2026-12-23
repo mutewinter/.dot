@@ -1,0 +1,109 @@
+"""What a Claude chat is up to, from the end of its transcript.
+
+Herdr says only that a chat is working. Its transcript also says whether the chat
+itself is, or has ended its turn and is waiting on helper agents it started.
+"""
+
+import glob
+import json
+import os
+import re
+
+PROJECTS = os.path.expanduser("~/.claude/projects")
+# Enough for the last messages even when one holds a long tool result.
+TAIL_BYTES = 400_000
+
+
+def entries(path):
+    """The messages at the end of a transcript, oldest first."""
+    try:
+        with open(path, "rb") as stored:
+            stored.seek(max(0, os.path.getsize(path) - TAIL_BYTES))
+            lines = stored.read().split(b"\n")
+    except OSError:
+        return []
+    found = []
+    for line in lines:
+        # The first line is usually cut, and the last may still be being written.
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if entry.get("type") in ("user", "assistant") and isinstance(entry.get("message"), dict):
+            found.append(entry)
+    return found
+
+
+def parts(entry, kind):
+    content = entry["message"].get("content")
+    return [part for part in content if part.get("type") == kind] if isinstance(content, list) else []
+
+
+def step(call):
+    """A tool call in a few words, Claude's own when it gave some. A shell command
+    without any gives none, since the command itself reads as noise."""
+    given = call.get("input") or {}
+    name = call["name"].split("__")[-1].replace("_", " ")
+    for key in ("description", "summary"):
+        if isinstance(given.get(key), str) and given[key]:
+            return given[key]
+    if given.get("file_path"):
+        return f"{name} {os.path.basename(given['file_path'])}"
+    return "" if given.get("command") else name
+
+
+def last_step(messages):
+    """The latest step of the turn that has words, or "" when none does."""
+    for entry in reversed(messages):
+        for call in reversed(parts(entry, "tool_use")):
+            if step(call):
+                return step(call)
+        # A message someone typed starts a turn, and what came before it is over.
+        if entry["type"] == "user" and not parts(entry, "tool_result"):
+            break
+    return ""
+
+
+def helper_step(path):
+    """The last step of whichever helper agent wrote most recently, or its task."""
+    newest, when = None, 0
+    for helper in glob.iglob(f"{glob.escape(path[:-len('.jsonl')])}/subagents/**/*.jsonl", recursive=True):
+        try:
+            changed = os.path.getmtime(helper)
+        except OSError:
+            continue
+        if changed > when:
+            newest, when = helper, changed
+    if not newest:
+        return ""
+    said = last_step(entries(newest))
+    if said:
+        return said
+    try:
+        with open(f"{newest[:-len('.jsonl')]}.meta.json") as stored:
+            return json.load(stored).get("description") or ""
+    except (OSError, ValueError):
+        return ""
+
+
+def read(session, working):
+    """{"helpers": waiting on helper agents, "doing": the current step,
+    "finished": the last reply said nothing is left}."""
+    paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
+    if not paths:
+        return {}
+    path = max(paths, key=os.path.getmtime)
+    messages = [entry for entry in entries(path) if not entry.get("isSidechain")]
+    if not messages:
+        return {}
+    if working:
+        last = messages[-1]
+        helpers = last["type"] == "assistant" and last["message"].get("stop_reason") == "end_turn"
+        doing = helper_step(path) if helpers else last_step(messages)
+        # A row that always has a step keeps its height while the chat works.
+        return {"helpers": helpers, "doing": doing or "Thinking"}
+    for entry in reversed(messages):
+        text = "".join(part["text"] for part in parts(entry, "text"))
+        if entry["type"] == "assistant" and text:
+            return {"finished": bool(re.search(r"^🏁", text, re.M))}
+    return {}

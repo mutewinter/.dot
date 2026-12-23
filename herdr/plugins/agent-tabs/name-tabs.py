@@ -2,15 +2,21 @@
 """Names every tab as short as is worth it, and colors every sidebar row by the
 agent's state.
 
-  waiting on a decision   🚩wi
+  waiting on a decision   ⭐wi
   any other agent         🟡us, or usag when idle
   a shell                 its folder
 
-A decision is one the `decisions` script flagged ($flags on the pane). The dots are
-emoji because Herdr takes no color for a tab: 🟡 working, 🔴 blocked, 🟢 done.
-The sidebar does take colors, but only one per value, so each state has a value of
-its own ($waiting, $working, $blocked, $done, $idle) and the title sits in one of
-them. ../../config.toml gives each its color.
+A decision is one the `decisions` script flagged ($flags on the pane, a symbol for
+what it takes and the count). The dots are emoji because Herdr takes no color for a
+tab: 🟡 working, 🔵 waiting on helper agents, 🔴 blocked, 🟢 done, and 🏁 for a chat
+whose last reply said nothing is left. The sidebar does take colors, but only one
+per value, so each state has a value of its own ($waiting, $working, $helpers,
+$blocked, $done, $idle) and the title sits in one of them. ../../config.toml gives
+each its color.
+
+Two more values stand on their own, so a sidebar row can leave either out: $since is
+how long a flagged chat has waited, once that is an hour, and $doing is the current
+step of a working chat, or of its helper agents while it waits on them.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -28,11 +34,16 @@ import json
 import os
 import re
 import subprocess
+import sys
+import time
 import unicodedata
+
+sys.dont_write_bytecode = True
+import transcript
 
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
-DOTS = {"working": "🟡", "blocked": "🔴", "done": "🟢"}
+DOTS = {"working": "🟡", "helpers": "🔵", "blocked": "🔴", "done": "🟢"}
 # Herdr draws no tab narrower than a name this wide.
 TAB_COLUMNS = 4
 ACCOUNTS = os.path.join(
@@ -40,7 +51,7 @@ ACCOUNTS = os.path.join(
     or os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/Dotfiles"),
     "claude/statusline-accounts.json",
 )
-STATES = ("waiting", "working", "blocked", "done", "idle")
+STATES = ("waiting", "working", "helpers", "blocked", "done", "idle")
 
 
 def herdr(*args):
@@ -79,10 +90,31 @@ def flags(pane):
     return (pane.get("tokens") or {}).get("flags", "")
 
 
-def tab_name(pane):
+def since(pane):
+    if not flags(pane):
+        return ""
+    hours = int((time.time() - float(pane["tokens"].get("flagged_at") or time.time())) / 3600)
+    if hours < 1:
+        return ""
+    return f"{hours}h" if hours < 48 else f"{hours // 24}d"
+
+
+def read_chat(pane):
+    session = pane.get("agent_session") or {}
+    if session.get("agent") != "claude" or session.get("kind") != "id":
+        return {}
+    return transcript.read(session["value"], pane["agent_status"] == "working")
+
+
+def tab_name(pane, chat):
     lead = ""
     if pane.get("agent"):
-        lead = "🚩" if flags(pane) else DOTS.get(pane["agent_status"], "")
+        if flags(pane):
+            lead = flags(pane).rstrip("0123456789")
+        elif chat.get("finished"):
+            lead = "🏁"
+        else:
+            lead = DOTS.get("helpers" if chat.get("helpers") else pane["agent_status"], "")
     return lead + cut(title(pane), TAB_COLUMNS - (2 if lead else 0))
 
 
@@ -113,10 +145,13 @@ def account_marks():
     return marks
 
 
-def set_mark(pane, mark):
-    held = (pane.get("tokens") or {}).get("account", "")
-    if held != mark:
-        change = ["--token", f"account={mark}"] if mark else ["--clear-token", "account"]
+def set_values(pane, **values):
+    """Sets each value on a pane, or clears it when empty."""
+    held, change = pane.get("tokens") or {}, []
+    for name, value in values.items():
+        if held.get(name, "") != value:
+            change += ["--token", f"{name}={value}"] if value else ["--clear-token", name]
+    if change:
         herdr("pane", "report-metadata", pane["pane_id"], "--source", "agent-tabs", *change)
 
 
@@ -140,6 +175,7 @@ def rename_all():
     snapshot = json.loads(herdr("api", "snapshot").stdout)["result"]["snapshot"]
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
     marks = account_marks()
+    chats = {pane["pane_id"]: read_chat(pane) for pane in snapshot["panes"] if pane.get("agent")}
     after = {}
 
     def rename(kind, key, shown, name):
@@ -152,20 +188,36 @@ def rename_all():
             herdr(kind, "rename", key, name)
 
     for pane in snapshot["panes"]:
+        chat = chats.get(pane["pane_id"], {})
         rename("pane", pane["pane_id"], pane.get("label") or "", title(pane))
         if focused.get(pane["tab_id"]) == pane["pane_id"]:
             tab = next(t for t in snapshot["tabs"] if t["tab_id"] == pane["tab_id"])
-            rename("tab", tab["tab_id"], tab["label"], tab_name(pane))
+            rename("tab", tab["tab_id"], tab["label"], tab_name(pane, chat))
         if pane.get("agent"):
-            set_mark(pane, marks.get(pane["pane_id"], ""))
+            set_values(
+                pane,
+                account=marks.get(pane["pane_id"], ""),
+                since=since(pane),
+                doing=cut(" ".join(chat.get("doing", "").split()), 78),
+            )
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
             if flags(pane):
                 set_title("pane", pane["pane_id"], pane, "waiting", f"{flags(pane)} {name}")
+            elif chat.get("helpers"):
+                set_title("pane", pane["pane_id"], pane, "helpers", name)
+            elif chat.get("finished"):
+                set_title("pane", pane["pane_id"], pane, state(pane), f"🏁 {name}")
             else:
                 set_title("pane", pane["pane_id"], pane, state(pane), name)
     for space in snapshot["workspaces"]:
-        set_title("workspace", space["workspace_id"], space, state(space), space["label"])
+        working = [
+            pane for pane in snapshot["panes"]
+            if pane["workspace_id"] == space["workspace_id"] and pane["agent_status"] == "working"
+        ]
+        waits = working and all(chats.get(pane["pane_id"], {}).get("helpers") for pane in working)
+        shown = "helpers" if waits and space["agent_status"] == "working" else state(space)
+        set_title("workspace", space["workspace_id"], space, shown, space["label"])
     with open(f"{STATE}/names.json.new", "w") as stored:
         json.dump(after, stored)
     os.replace(stored.name, f"{STATE}/names.json")
