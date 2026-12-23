@@ -2,15 +2,8 @@ id = "agent-tabs"
 name = "Agent tabs"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
-description = "Keep tab names minimal, color sidebar rows by agent state, show machine status under the first space, and sort chats in a list"
+description = "Keep tab names minimal, color sidebar rows by agent state, and show machine status under the first space"
 platforms = ["macos"]
-
-# The Sort chats row, which name-tabs.py puts in place.
-[[panes]]
-id = "sort"
-title = "Sort chats"
-placement = "tab"
-command = ["./sort-chats.py"]
 
 [[startup]]
 command = ["./name-tabs.py"]
