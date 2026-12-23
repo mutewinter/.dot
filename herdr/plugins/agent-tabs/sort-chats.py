@@ -68,9 +68,11 @@ def open_row():
         if tab["label"] == TAB and tab["tab_id"] not in working:
             call("tab.close", tab_id=tab["tab_id"])
     space = now["workspaces"][0]["workspace_id"]
+    # Herdr names a space after its first tab's folder, which has to stay what it was.
+    folder = next(pane["cwd"] for pane in now["panes"] if pane["workspace_id"] == space)
     opened = subprocess.run(
         [HERDR, "plugin", "pane", "open", "--plugin", "agent-tabs", "--entrypoint", "sort",
-         "--placement", "tab", "--workspace", space, "--no-focus"],
+         "--placement", "tab", "--workspace", space, "--cwd", folder, "--no-focus"],
         capture_output=True, text=True, timeout=10,
     )
     pane = json.loads(opened.stdout)["result"]["plugin_pane"]["pane"]
