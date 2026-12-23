@@ -96,11 +96,11 @@ prompt_new_tab_name = false
 #
 # The first two entries print nothing. They are here for their timers, which run on the
 # Herdr server: one sets the count of waiting decisions that leads an agent's sidebar row
-# below, the other the line of machine status under the space in focus. The work runs
-# behind them because Herdr stops an entry's command after two seconds.
+# below, the other the machine status on the space in focus. The first works on behind its
+# entry, being too slow for Herdr's time limit.
 tab_bar_right = [
   { type = "command", interval_seconds = 20, command = "$HOME/.local/bin/decisions --refresh-behind" },
-  { type = "command", interval_seconds = 10, command = "$HOME/.dot/herdr/plugins/agent-tabs/space-status.sh --behind" },
+  { type = "command", interval_seconds = 5, timeout_seconds = 5, command = "$HOME/.dot/herdr/plugins/agent-tabs/space-status.sh" },
   { type = "zoom" },
 ]
 
