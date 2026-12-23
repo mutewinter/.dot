@@ -19,12 +19,15 @@ overflows the sidebar.
 
   ▁ to █  how big the chat is, by the messages sent in it
   ✋⏸️⭐    what its decisions take, counted above one, or 🏁 when nothing is left
+  ◆       it stopped with code that isn't on main
   ↳2      helper agents running
   ❯2      commands it left running in the background when it stopped
 
 $detail is the line under it, in words: a working chat's current step (its helper
 agents' while it waits on them), the decision a flagged one waits on, or how a stopped
-one ended, after its folder when that isn't the usual one and how long ago it stopped.
+one ended. Ahead of that come its folder when that isn't the usual one, how long ago it
+stopped, and what it holds or waits on: a shared test machine, then a landing or CI and
+how far that is or a long job, or else its commits that aren't on main.
 
 A Claude pane also gets its account's mark in $account, for each account given a
 "mark" in the private folder's claude/statusline-accounts.json. It is a value of its
@@ -47,6 +50,7 @@ import time
 import unicodedata
 
 sys.dont_write_bytecode = True
+import jobs
 import transcript
 
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
@@ -133,6 +137,8 @@ def lead(pane, chat):
     gauge = GAUGE[min(len(GAUGE) - 1, (chat["sent"] // FIRST_STEP).bit_length())]
     symbol, count = running(pane, chat)
     marks = flags(pane) or ("🏁" if chat.get("finished") else "")
+    if chat.get("unlanded"):
+        marks += "◆"
     if count:
         marks += f"{symbol}{count}"
     return f"{gauge} {marks} " if marks else f"{gauge} "
@@ -153,7 +159,10 @@ def detail(pane, chat, space):
         ago, words = stopped(chat.get("stopped")), chat.get("ending", "")
     folder = space.removeprefix(f"{USUAL_SPACE}-") if space != USUAL_SPACE else ""
     agent = pane["agent"] if pane["agent"] != "claude" else ""
-    return cut(" · ".join(filter(None, (folder, agent, ago, plain(words)))), 78)
+    # Commits on their way to main are what the landing says already.
+    waits = chat.get("jobs") or chat.get("unlanded")
+    facts = (folder, agent, ago, chat.get("machine"), waits, plain(words))
+    return cut(" · ".join(filter(None, facts)), 78)
 
 
 def tab_name(pane, chat):
@@ -168,13 +177,13 @@ def tab_name(pane, chat):
     return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
-def account_marks():
-    """The mark of the account each pane's Claude runs on, by pane."""
+def claudes():
+    """Each pane's Claude: {pane: (process, the mark of the account it runs on)}."""
     try:
         with open(ACCOUNTS) as stored:
             accounts = json.load(stored)
     except (OSError, ValueError):
-        return {}
+        accounts = {}
     ps = ["ps", "-axo", "pid=,stat=,comm="]
     pids = [
         fields[0]
@@ -183,16 +192,16 @@ def account_marks():
     ]
     if not pids:
         return {}
-    ps = ["ps", "eww", "-o", "command=", "-p", ",".join(pids)]
-    marks = {}
+    ps = ["ps", "eww", "-o", "pid=,command=", "-p", ",".join(pids)]
+    found = {}
     for line in subprocess.run(ps, capture_output=True, text=True, errors="replace").stdout.splitlines():
         # The environment follows the arguments, so the last match is the real one.
         pane = re.findall(r" HERDR_PANE_ID=(\S+)", line)
         folder = re.findall(r" CLAUDE_CONFIG_DIR=(\S+)", line)
         if pane:
             key = os.path.basename(folder[-1].rstrip("/")) if folder else ".claude"
-            marks[pane[-1]] = accounts.get(key.lstrip("."), {}).get("mark", "")
-    return marks
+            found[pane[-1]] = line.split(None, 1)[0], accounts.get(key.lstrip("."), {}).get("mark", "")
+    return found
 
 
 def set_values(pane, **values):
@@ -234,10 +243,16 @@ def rename_all():
     before = load("names.json")
     snapshot = json.loads(herdr("api", "snapshot").stdout)["result"]["snapshot"]
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
-    marks = account_marks()
+    running, children = claudes(), jobs.processes()
+    held = jobs.machines(children)
     counted = load("sent.json")
     chats = {pane["pane_id"]: read_chat(pane, counted) for pane in snapshot["panes"] if pane.get("agent")}
     save("sent.json", counted)
+    for pane in snapshot["panes"]:
+        chat = chats.get(pane["pane_id"])
+        if chat and pane["pane_id"] in running:
+            chat["jobs"] = jobs.running(running[pane["pane_id"]][0], children)
+            chat["machine"] = held.get(pane["agent_session"]["value"], "")
     spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
     after = {}
 
@@ -259,7 +274,7 @@ def rename_all():
         if pane.get("agent"):
             set_values(
                 pane,
-                account=marks.get(pane["pane_id"], ""),
+                account=running.get(pane["pane_id"], ("", ""))[1],
                 detail=detail(pane, chat, spaces[pane["workspace_id"]]),
             )
             # The title as the chat has it: an emoji someone put there is theirs.

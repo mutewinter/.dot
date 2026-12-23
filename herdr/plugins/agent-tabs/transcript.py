@@ -48,6 +48,8 @@ def step(call):
     for key in ("description", "summary"):
         if isinstance(given.get(key), str) and given[key]:
             return given[key]
+    if given.get("skill"):
+        return f"{given['skill']} skill"
     if given.get("file_path"):
         return f"{name} {os.path.basename(given['file_path'])}"
     return "" if given.get("command") else name
@@ -93,7 +95,21 @@ def ending(reply):
     if verdicts:
         return verdicts[-1].rstrip(":")
     first = next((line for line in reply.splitlines() if line.strip()), "")
+    first = re.sub(r"^⏳\s*\*\*Running:\*\*\s*", "", first)
     return re.sub(r"\[([^\]]*)\]\([^)]*\)|[*`#>]+", r"\1", first).strip()
+
+
+def unlanded(messages):
+    """Code the last closing block's table has short of main: "9 unlanded" commits, or
+    "unlanded" when a row gives no count."""
+    for entry in reversed(messages):
+        text = "".join(part["text"] for part in parts(entry, "text"))
+        if entry["type"] != "assistant" or "| Code | State |" not in text:
+            continue
+        states = re.findall(r"^\|[^|]*\|\s*\*\*(?:committed|uncommitted|blocked)\*\*(.*)\|\s*$", text, re.M)
+        commits = sum(int(count) for state in states for count in re.findall(r"(\d+) (?:\w+ )?commits?\b", state)[:1])
+        return f"{commits} unlanded" if commits else "unlanded" if states else ""
+    return ""
 
 
 def sent(path, counted):
@@ -123,7 +139,8 @@ def sent(path, counted):
 def read(session, working, counted):
     """{"working", "helpers": waiting on helper agents, "doing": the current step,
     "finished": the last reply said nothing is left, "ending": how that reply sums
-    itself up, "stopped": when it came, "sent": messages the person has sent}."""
+    itself up, "stopped": when it came, "sent": messages the person has sent,
+    "unlanded": code not on main}."""
     paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
     if not paths:
         return {}
@@ -146,5 +163,6 @@ def read(session, working, counted):
                 "ending": ending(text),
                 "stopped": when,
                 "sent": size,
+                "unlanded": unlanded(messages),
             }
     return {"sent": size}
