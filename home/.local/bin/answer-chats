@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Answers the questions several Claude sessions in Herdr are waiting on, in one go.
+
+Lists every flagged item (read by ./decisions) that needs an answer, oldest chat
+first; Tab adds the ones each chat lists as still open. Type or dictate one reply; Claude splits it by question, using the words as
+given; after a check, each chat gets its part as a prompt. Nothing is sent before
+the second Enter, and a chat that moved on meanwhile is skipped.
+
+  answer-chats         open the box (Herdr runs it in a popup)
+  answer-chats --dry   the same, but print what would be sent
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import select
+import shutil
+import subprocess
+import sys
+import termios
+import threading
+import tty
+import unicodedata
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+loader = importlib.machinery.SourceFileLoader("decisions", os.path.join(HERE, "decisions"))
+sys.dont_write_bytecode = True
+decisions = importlib.util.module_from_spec(importlib.util.spec_from_loader("decisions", loader))
+loader.exec_module(decisions)
+
+DIM, BOLD, GREEN, YELLOW, CYAN, RESET = (
+    "\033[2m", "\033[1m", "\033[32m", "\033[33m", "\033[36m", "\033[0m",
+)
+RULES = """Several chats each wait on questions. The person dictated one reply that answers some of them. Split it.
+
+Rules: use the person's own words, only cleaned of filler. The chat never sees these question numbers, so drop them: "four is fine" becomes "Yes, fine." Never add an answer they did not give. Leave out a question they did not mention. When they correct themselves, keep only the last version. If a part could belong to more than one question, or you cannot tell what it answers, put it under "unsure" with the numbers it could mean. The dictation has sound-alike typos.
+Output only JSON: {"answers":[{"n":1,"text":"..."}],"unsure":[{"text":"...","n":[1,2]}]}
+"""
+
+
+def plain(text):
+    return re.sub(r"\*\*|`|(?<!\w)\*|\*(?!\w)", "", re.sub(r"^\s*[-*] ", "", text)).strip()
+
+
+def verdict_line(path):
+    """The last line of a session's closing block, which says where its work is."""
+    found = ""
+    for who, _, text in decisions.messages(path):
+        if who == "claude":
+            for line in text.splitlines():
+                if re.match(r"(?:✅|🚧)", line):
+                    found = plain(line)
+    return found
+
+
+def questions():
+    """Items that words can answer, and how many need hands instead."""
+    agents = {a["pane_id"]: a for a in decisions.herdr_agents()}
+    rows, hands = [], 0
+    for pinned, since, pane, title, number, name, lines in decisions.collect(agents.values()):
+        if agents[pane].get("agent_status") == "blocked":
+            continue
+        if decisions.takes(lines) == "✋":
+            hands += 1
+            continue
+        rows.append(
+            {
+                "since": since, "pane": pane, "chat": title, "number": number, "older": pinned,
+                "name": name, "lines": [plain(line) for line in lines if line.strip()],
+                "session": agents[pane]["agent_session"]["value"],
+            }
+        )
+    rows.sort(key=lambda row: (row["since"], row["pane"], row["number"]))
+    said = {}
+    for row in rows:
+        if row["session"] not in said:
+            paths = decisions.glob.glob(f"{decisions.PROJECTS}/*/{row['session']}.jsonl")
+            said[row["session"]] = verdict_line(max(paths, key=os.path.getmtime)) if paths else ""
+        row["state"] = said[row["session"]]
+    return rows, hands
+
+
+def split(rows, reply):
+    asked = "\n".join(
+        f"{n}. chat \"{row['chat']}\" | {row['name']}: {' '.join(row['lines'])}"
+        for n, row in enumerate(rows, 1)
+    )
+    run = subprocess.run(
+        [
+            shutil.which("claude") or os.path.expanduser("~/.local/bin/claude"), "-p",
+            "--model", "sonnet", "--tools", "", "--strict-mcp-config",
+            "--setting-sources", "", "--no-session-persistence",
+        ],
+        input=f"{RULES}\nQuestions:\n{asked}\n\nDictation:\n{reply}\n",
+        capture_output=True, text=True, timeout=60, cwd="/",
+    )
+    found = re.search(r"\{.*\}", run.stdout, re.S)
+    if run.returncode or not found:
+        raise RuntimeError((run.stderr or run.stdout).strip()[-300:] or "no answer from Claude")
+    result = json.loads(found[0])
+    answers = {}
+    for part in result.get("answers", []):
+        if part["n"] not in range(1, len(rows) + 1):
+            raise RuntimeError(f"Claude answered a question {part['n']} that isn't listed")
+        answers[part["n"]] = part["text"].strip()
+    return answers, result.get("unsure", [])
+
+
+def send(rows, answers, dry):
+    """Prompts each chat with its part. Returns a line per chat on how it went."""
+    chats = {}
+    for n, text in sorted(answers.items()):
+        chats.setdefault(rows[n - 1]["pane"], []).append((rows[n - 1], text))
+    fresh, _ = questions()
+    open_now = {(row["pane"], row["session"], row["number"], row["since"]) for row in fresh}
+    report = []
+    for pane, parts in chats.items():
+        chat = parts[0][0]["chat"]
+        message = "\n".join(f"{row['number']} › {row['name']}: {text}" for row, text in parts)
+        if any((pane, row["session"], row["number"], row["since"]) not in open_now for row, _ in parts):
+            report.append((False, f"{chat}: not sent, that chat moved on since this box opened"))
+        elif dry:
+            report.append((True, f"{chat} would get:\n{message}"))
+        else:
+            run = subprocess.run(
+                ["herdr", "agent", "prompt", pane, message], capture_output=True, text=True, timeout=20
+            )
+            why = (run.stderr or run.stdout).strip()[:200]
+            report.append((run.returncode == 0, f"{chat}: sent" if not run.returncode else f"{chat}: not sent, {why}"))
+    return report
+
+
+def width(text):
+    return sum(
+        0 if unicodedata.combining(c) or c == "\ufe0f" else 2 if unicodedata.east_asian_width(c) in "WF" else 1
+        for c in text
+    )
+
+
+def wrap(text, columns, indent=""):
+    lines, line = [], indent
+    for word in text.split():
+        joined = line + ("" if line == indent else " ") + word
+        if width(joined) > columns and line != indent:
+            lines.append(line)
+            joined = indent + word
+        line = joined
+    return lines + [line]
+
+
+class Box:
+    def __init__(self, rows, hands):
+        self.all, self.hands = rows, hands
+        self.rows = [row for row in rows if not row["older"]] or rows
+        self.reply, self.top, self.mode, self.note = "", 0, "write", ""
+        self.answers, self.unsure = {}, []
+
+    def listing(self, columns):
+        out, chat = [], None
+        for n, row in enumerate(self.rows, 1):
+            if row["pane"] != chat:
+                chat = row["pane"]
+                out += [""] if out else []
+                out.append(f"{CYAN}{BOLD}{row['chat']}{RESET}{DIM} · waiting {decisions.age(row['since'])}{RESET}")
+                if row["state"] and self.mode == "write":
+                    out += [f"{DIM}{line}{RESET}" for line in wrap(row["state"], columns)]
+            answer = self.answers.get(n)
+            if self.mode == "write":
+                out += ["", f"{BOLD}{n}  {row['name']}{RESET}"]
+                for line in row["lines"]:
+                    tone = YELLOW if re.match(r"⭐|🛑|⏸️", line) else ""
+                    out += [f"{tone}{part}{RESET}" for part in wrap(line, columns, "   ")]
+            elif answer:
+                out.append(f"{BOLD}{n}  {row['name']}{RESET}")
+                out += [f"{GREEN}{part}{RESET}" for part in wrap(answer, columns, "   ")]
+            else:
+                out.append(f"{DIM}{n}  {row['name']}: no answer, keeps waiting{RESET}")
+        if self.mode == "check":
+            for part in self.unsure:
+                which = ", ".join(str(n) for n in part.get("n", []))
+                why = f"This could be {which}" if which else "This matches no question"
+                out += ["", *(f"{YELLOW}{line}{RESET}" for line in wrap(
+                    f"{why}, so it won't be sent: “{part['text']}”", columns))]
+        return out
+
+    def draw(self):
+        columns, height = shutil.get_terminal_size()
+        columns -= 2
+        if self.mode == "write":
+            box = wrap(self.reply, columns) if self.reply else [f"{DIM}Dictate or type. Use numbers or names, skip what you want to think about.{RESET}"]
+            box[-1] += "▌" if self.reply else ""
+            keys = "Enter: see who gets what   ↑↓: scroll   Ctrl+U: start over   Esc: close"
+        elif self.mode == "check":
+            chats = len({self.rows[n - 1]["pane"] for n in self.answers})
+            box = [f"{BOLD}Nothing is sent yet.{RESET}"]
+            keys = (f"Enter: send to {chats} chat{'s' * (chats != 1)}   " if chats else "") + "Keep talking: add or change something   Esc: close"
+        else:
+            box, keys = [], self.note
+        box = box[-max(3, height // 3):]
+        count = f"{len(self.rows)} question{'s' * (len(self.rows) != 1)}"
+        if len(self.rows) < len(self.all):
+            count += f"{DIM} · Tab: {len(self.all) - len(self.rows)} older{RESET}"
+        if self.hands:
+            count += f"{DIM} · {self.hands} more need your hands, not listed{RESET}"
+        body, room = self.listing(columns), height - len(box) - 5
+        self.top = max(0, min(self.top, len(body) - room))
+        shown = body[self.top:self.top + room]
+        more = len(body) - self.top - room
+        screen = [f"{BOLD}{count}{RESET}", *shown, *[""] * (room - len(shown)),
+                  f"{DIM}{'─' * columns}{RESET}" if more <= 0 else f"{YELLOW}── {more} more lines below, ↓ to scroll{RESET}",
+                  *box, "", f"{DIM}{keys}{RESET}"]
+        if self.note and self.mode != "busy":
+            screen[-2] = f"{YELLOW}{self.note[:columns]}{RESET}"
+        sys.stdout.write("\033[H" + "\r\n".join(f" {line}\033[K" for line in screen) + "\033[J")
+        sys.stdout.flush()
+
+    def key(self):
+        """One key name, or ("text", characters) for typing and pasting."""
+        data = os.read(0, 65536)
+        while select.select([0], [], [], 0.03)[0]:
+            data += os.read(0, 65536)
+        while b"\033[200~" in data and b"\033[201~" not in data:
+            data += os.read(0, 65536)
+        text = data.decode(errors="ignore")
+        if "\033[200~" in text:
+            return "text", text.replace("\033[200~", "").replace("\033[201~", "")
+        named = {
+            "\t": "older", "\r": "enter", "\n": "enter", "\033": "close", "\x03": "close", "\x7f": "back",
+            "\x15": "clear", "\x17": "word", "\033[A": "up", "\033[B": "down", "\033OA": "up",
+            "\033OB": "down", "\033[5~": "pageup", "\033[6~": "pagedown",
+        }
+        if text in named:
+            return named[text], ""
+        return "text", re.sub(r"\033\[[0-9;?]*[A-Za-z~]", "", text)
+
+    def sort_reply(self):
+        self.mode, self.note = "busy", "Sorting your reply…"
+        self.draw()
+        done = {}
+
+        def work():
+            try:
+                done["ok"] = split(self.rows, self.reply)
+            except Exception as error:
+                done["error"] = str(error)
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        thread.join()
+        termios.tcflush(0, termios.TCIFLUSH)
+        if "ok" in done:
+            (self.answers, self.unsure), self.mode, self.note, self.top = done["ok"], "check", "", 0
+        else:
+            self.mode, self.note = "write", f"That didn't work, your words are kept: {done['error']}"
+
+    def run(self):
+        """True once the answers are ready to send, False when closed."""
+        while True:
+            self.draw()
+            name, typed = self.key()
+            step = max(1, shutil.get_terminal_size().lines // 2)
+            if name == "close":
+                return False
+            if name in ("up", "down", "pageup", "pagedown"):
+                self.top += {"up": -1, "down": 1, "pageup": -step, "pagedown": step}[name]
+            elif name == "older":
+                if self.mode == "write":
+                    newer = [row for row in self.all if not row["older"]] or self.all
+                    self.rows = newer if len(self.rows) == len(self.all) else self.all
+            elif name == "enter":
+                if self.mode == "check" and self.answers:
+                    return True
+                if self.mode == "write" and self.reply.strip():
+                    self.sort_reply()
+            else:
+                self.mode, self.note = "write", ""
+                if name == "back":
+                    self.reply = self.reply[:-1]
+                elif name == "clear":
+                    self.reply = ""
+                elif name == "word":
+                    self.reply = re.sub(r"\S*\s*$", "", self.reply)
+                elif name == "text":
+                    typed = "".join(c if c.isprintable() else " " for c in typed)
+                    gap = " " if len(typed) > 1 and self.reply and not self.reply.endswith(" ") else ""
+                    self.reply += gap + typed
+
+
+def main():
+    dry = "--dry" in sys.argv[1:]
+    rows, hands = questions()
+    before = termios.tcgetattr(0)
+    sys.stdout.write("\033[?1049h\033[?25l\033[?2004h")
+    tty.setraw(0)
+    try:
+        box = Box(rows, hands)
+        if not rows:
+            sys.stdout.write("\033[H Nothing is waiting on an answer. Press any key.")
+            sys.stdout.flush()
+            box.key()
+            return
+        if not box.run():
+            return
+        report = send(rows, box.answers, dry)
+        if dry or not all(ok for ok, _ in report):
+            sys.stdout.write("\033[H\033[J" + "\r\n\r\n".join(" " + line.replace("\n", "\r\n   ") for _, line in report) + f"\r\n\r\n {DIM}Press any key.{RESET}")
+            sys.stdout.flush()
+            box.key()
+    finally:
+        termios.tcsetattr(0, termios.TCSADRAIN, before)
+        sys.stdout.write("\033[?2004l\033[?25h\033[?1049l")
+
+
+if __name__ == "__main__":
+    main()

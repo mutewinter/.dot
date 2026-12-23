@@ -52,6 +52,15 @@ command = "$HOME/.local/bin/decisions"
 width = "90%"
 height = "85%"
 
+# Every question open Claude sessions are waiting on, answered in one dictation and
+# sent to each after a check. Prefixless like alt+g.
+[[keys.command]]
+key = "alt+a"
+type = "popup"
+command = "$HOME/.local/bin/answer-chats"
+width = "90%"
+height = "90%"
+
 # Quit the agent, run its self-update, and resume the same session, from the
 # restart-agents plugin (./plugins/restart-agents).
 # The plugin suggests prefix+r and prefix+shift+r, which are Herdr's resize_mode
