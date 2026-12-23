@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Puts this machine's status on the space in focus, as ../../config.toml lays out:
+"""Puts this machine's status on the first space, as ../../config.toml lays out:
 
-  instrument · 🐢42% 🚬33%
+  .dot · 🐢42% 🚬33%
     mem 91 · cpu 60 · 73G
     node 14G, Xcode 6G
 
@@ -16,10 +16,9 @@ per value, and the last line appears to name the programs behind it.
   disk   free on the internal disk, in 1024-based GB, bad at the sizes
          ../../../low-disk/check.sh alerts on.
 
-It follows the focus because Herdr scrolls the list to show that space. Herdr runs it
-when the focus moves and on a timer in ui.tab_bar_right, where it has to print nothing
-and leave nothing running, since Herdr kills what a timer's command started once that
-returns.
+It keeps to one space so that no row moves when the focus does. Herdr runs it on a timer
+in ui.tab_bar_right, where it has to print nothing and leave nothing running, since Herdr
+kills what a timer's command started once that returns.
 """
 
 import json
@@ -122,10 +121,10 @@ def values(read, levels, plans):
 
 def show(shown):
     spaces = json.loads(run(HERDR, "workspace", "list"))["result"]["workspaces"]
-    # The space in focus gets the status before another loses it, so it never blinks out.
-    for space in sorted(spaces, key=lambda space: not space["focused"]):
+    # A space that becomes the first gets the status before the last one loses it.
+    for place, space in enumerate(spaces):
         held = space.get("tokens") or {}
-        wanted = shown if space["focused"] else {}
+        wanted = {} if place else shown
         change = [part for name, text in wanted.items() if text for part in ("--token", f"{name}={text}")]
         change += [part for name in VALUES if name in held and not wanted.get(name) for part in ("--clear-token", name)]
         if change:
@@ -142,8 +141,7 @@ def main():
     read = measure()
     levels = judge(read, held, time.time())
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
-    # Two runs can overlap, one from the timer and one from the focus.
-    with open(f"{STATE}.{os.getpid()}", "w") as stored:
+    with open(f"{STATE}.new", "w") as stored:
         json.dump(held, stored)
     os.replace(stored.name, STATE)
     show(values(read, levels, run(USAGE).strip()))
