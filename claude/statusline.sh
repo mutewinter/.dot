@@ -10,7 +10,9 @@
 # private folder's claude/statusline-accounts.json, e.g.
 # {"claude-oh": {"name": "old habit", "pill": 26, "text": 75}}, where colors are
 # ANSI 256-color indexes: "pill" fills the session's own account, "text" names
-# the others. Any field an account lacks falls back to its key and gray.
+# the others. Any field an account lacks falls back to its key and gray. "mark" is
+# for ../herdr/plugins/agent-tabs, which shows it after the title of a chat on
+# that account.
 input=$(cat)
 
 config_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}

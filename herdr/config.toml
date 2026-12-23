@@ -110,7 +110,8 @@ tab_bar_right = [
 # colored by the agent's state, which leaves the width an icon would take to the
 # text. The agent-tabs plugin (./plugins/agent-tabs) puts the title in one of these
 # five values and Herdr drops the empty ones; $waiting leads with the count of
-# decisions waiting. The tab token is left out because prompt_new_tab_name above
+# decisions waiting. $account follows with the mark of a Claude account that has one.
+# The tab token is left out because prompt_new_tab_name above
 # generates bare numbers, which read like a shortcut and are not one.
 #
 # Token styles accept only literal hex, so these are ../ghostty/config's palette 3,
@@ -129,6 +130,7 @@ rows = [
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#949494", bold = false, dim = false },
+    { token = "$account" },
   ],
   [
     { token = "workspace", fg = "#c6b6ee", bold = false, dim = false, rules = [{ equals = "instrument", hide = true }] },
