@@ -2,7 +2,7 @@
 """Puts this machine's status on the space in focus, as ../../config.toml lays out:
 
   instrument · 🐢42% 🚬33%
-    mem 91% · cpu 60% · 73G free
+    mem 91 · cpu 60 · 73G
     node 14G, Xcode 6G
 
 The first line's is Claude plan usage. A number that turns bad moves from its plain
@@ -107,9 +107,9 @@ def values(read, levels, plans):
     cores = os.cpu_count()
     shown = {
         "plans": plans,
-        "mem" + LEVELS[levels["mem"]]: f"mem {read['mem']}%",
-        "cpu" + LEVELS[levels["cpu"]]: f"cpu {read['cpu']}%",
-        "disk" + LEVELS[levels["disk"]]: f"{read['disk']}G free",
+        "mem" + LEVELS[levels["mem"]]: f"mem {read['mem']}",
+        "cpu" + LEVELS[levels["cpu"]]: f"cpu {read['cpu']}",
+        "disk" + LEVELS[levels["disk"]]: f"{read['disk']}G",
     }
     if levels["mem"]:
         cause = largest([(size, name) for _, size, name in read["processes"]], lambda size: f"{size / 2**30:.0f}G")

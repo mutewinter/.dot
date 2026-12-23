@@ -148,8 +148,9 @@ rows = [
 # The space's name in the same colors, on one line with no branch so that the list stays
 # short. The space in focus also has this machine's status, from
 # ./plugins/agent-tabs/space-status.py: Claude plan usage per account, then memory, CPU
-# and free disk in gray. A bad number turns up in its yellow or red value, with the
-# programs behind it on a line of their own.
+# and free disk. A bad number turns up in its yellow or red value, with the programs
+# behind it on a line of their own. All of it is on the highlighted row, so its colors are
+# lighter than elsewhere: theme.custom.active_row_bg is too close to the usual gray and red.
 [ui.sidebar.spaces]
 rows = [
   [
@@ -158,22 +159,22 @@ rows = [
     { token = "$helpers", fg = "#1ab2a8", bold = true, dim = false },
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
-    { token = "$idle", fg = "#949494", bold = false, dim = false },
-    { token = "$plans", fg = "#949494", bold = false, dim = false },
+    { token = "$idle", fg = "#c4c4c4", bold = false, dim = false },
+    { token = "$plans", fg = "#e0e0e0", bold = false, dim = false },
   ],
   [
-    { token = "$mem", fg = "#949494", bold = false, dim = false },
+    { token = "$mem", fg = "#e0e0e0", bold = false, dim = false },
     { token = "$mem_warn", fg = "#fad07a", bold = true, dim = false },
-    { token = "$mem_bad", fg = "#e27373", bold = true, dim = false },
-    { token = "$cpu", fg = "#949494", bold = false, dim = false },
+    { token = "$mem_bad", fg = "#ff8f8f", bold = true, dim = false },
+    { token = "$cpu", fg = "#e0e0e0", bold = false, dim = false },
     { token = "$cpu_warn", fg = "#fad07a", bold = true, dim = false },
-    { token = "$disk", fg = "#949494", bold = false, dim = false },
+    { token = "$disk", fg = "#e0e0e0", bold = false, dim = false },
     { token = "$disk_warn", fg = "#fad07a", bold = true, dim = false },
-    { token = "$disk_bad", fg = "#e27373", bold = true, dim = false },
+    { token = "$disk_bad", fg = "#ff8f8f", bold = true, dim = false },
   ],
   [
     { token = "$cause_warn", fg = "#fad07a", bold = true, dim = false },
-    { token = "$cause_bad", fg = "#e27373", bold = true, dim = false },
+    { token = "$cause_bad", fg = "#ff8f8f", bold = true, dim = false },
   ],
 ]
 
