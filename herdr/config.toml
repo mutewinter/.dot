@@ -145,8 +145,10 @@ rows = [
   [{ token = "$detail", fg = "#868686", bold = false, dim = false }],
 ]
 
-# The space's name in the same colors. $status is on the space in focus: this machine's
-# memory, Claude plan usage per account, free disk and CPU (./plugins/agent-tabs/space-status.sh).
+# The space's name in the same colors, on one line with no branch so that the list stays
+# short. The space in focus also has this machine's status: $cpu, and under it $status,
+# which is memory, Claude plan usage per account and free disk
+# (./plugins/agent-tabs/space-status.sh).
 [ui.sidebar.spaces]
 rows = [
   [
@@ -156,8 +158,8 @@ rows = [
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#949494", bold = false, dim = false },
+    { token = "$cpu", fg = "#949494", bold = false, dim = false },
   ],
-  ["branch", "git_status"],
   [{ token = "$status", fg = "#c4c4c4", bold = false, dim = false }],
 ]
 
