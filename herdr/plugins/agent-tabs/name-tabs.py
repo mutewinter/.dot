@@ -38,9 +38,10 @@ own because Herdr keeps a short one whole when it cuts a long title.
 
 Panes get their full title, which Herdr's goto list shows.
 
-Herdr runs this when an agent appears or changes state, and
-`decisions --refresh` every time it sets the flags, which also catches a new
-title or folder. A name given by hand stays until it is cleared.
+Herdr runs this when an agent appears, changes state or is opened, for that pane alone,
+so that one chat's news doesn't redraw every row that has changed since. `decisions
+--refresh` runs it for all of them every time it sets the flags, which also catches a
+new title or folder. A name given by hand stays until it is cleared.
 """
 
 import fcntl
@@ -254,24 +255,35 @@ def save(name, value):
     os.replace(stored.name, f"{STATE}/{name}")
 
 
-def rename_all():
+def event_pane():
+    """The pane whose event Herdr ran this for, or None."""
+    try:
+        event = json.loads(os.environ.get("HERDR_PLUGIN_EVENT_JSON", ""))
+    except ValueError:
+        return None
+    return (event.get("data") or {}).get("pane_id")
+
+
+def rename(only=None):
+    """Names and colors every pane, or the one given, and the spaces."""
     before = load("names.json")
     snapshot = json.loads(herdr("api", "snapshot").stdout)["result"]["snapshot"]
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
     running, children = claudes(), jobs.processes()
     held = jobs.machines(children)
     counted, clicks = load("sent.json"), artifacts.opened()
-    chats = {pane["pane_id"]: read_chat(pane, counted, clicks) for pane in snapshot["panes"] if pane.get("agent")}
+    panes = [pane for pane in snapshot["panes"] if only in (None, pane["pane_id"])]
+    chats = {pane["pane_id"]: read_chat(pane, counted, clicks) for pane in panes if pane.get("agent")}
     save("sent.json", counted)
-    for pane in snapshot["panes"]:
+    for pane in panes:
         chat = chats.get(pane["pane_id"])
         if chat and pane["pane_id"] in running:
             chat["jobs"] = jobs.running(running[pane["pane_id"]][0], children)
             chat["machine"] = held.get(pane["agent_session"]["value"], "")
     spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
-    after = {}
+    after = dict(before) if only else {}
 
-    def rename(kind, key, shown, name):
+    def give(kind, key, shown, name):
         by_hand = key in before and shown != before[key] and shown and not shown.isdigit()
         if by_hand:
             after[key] = before[key]
@@ -280,12 +292,12 @@ def rename_all():
         if shown != name:
             herdr(kind, "rename", key, name)
 
-    for pane in snapshot["panes"]:
+    for pane in panes:
         chat = chats.get(pane["pane_id"], {})
-        rename("pane", pane["pane_id"], pane.get("label") or "", title(pane))
+        give("pane", pane["pane_id"], pane.get("label") or "", title(pane))
         if focused.get(pane["tab_id"]) == pane["pane_id"]:
             tab = next(t for t in snapshot["tabs"] if t["tab_id"] == pane["tab_id"])
-            rename("tab", tab["tab_id"], tab["label"], tab_name(pane, chat))
+            give("tab", tab["tab_id"], tab["label"], tab_name(pane, chat))
         if pane.get("agent"):
             set_values(
                 pane,
@@ -304,7 +316,11 @@ def rename_all():
             pane for pane in snapshot["panes"]
             if pane["workspace_id"] == space["workspace_id"] and pane["agent_status"] == "working"
         ]
-        waits = working and all(chats.get(pane["pane_id"], {}).get("helpers") for pane in working)
+        # A chat not read this time still has the color it was given.
+        waits = working and all(
+            chats[pane["pane_id"]].get("helpers") if pane["pane_id"] in chats else "helpers" in (pane.get("tokens") or {})
+            for pane in working
+        )
         shown = "helpers" if waits and space["agent_status"] == "working" else state(space)
         set_title("workspace", space["workspace_id"], space, shown, space["label"])
     save("names.json", after)
@@ -315,7 +331,7 @@ def main():
     with open(f"{STATE}/lock", "w") as lock:
         # Events come in bursts; each run waits its turn and reads a fresh snapshot.
         fcntl.flock(lock, fcntl.LOCK_EX)
-        rename_all()
+        rename(event_pane())
 
 
 main()
