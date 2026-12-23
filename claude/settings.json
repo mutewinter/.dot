@@ -168,6 +168,11 @@
             "type": "command",
             "command": "python3 \"$HOME/.claude/hooks/rg-replace-guard.py\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.claude/hooks/pkill-order-guard.py\"",
+            "timeout": 5
           }
         ]
       }
