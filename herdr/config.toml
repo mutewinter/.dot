@@ -125,9 +125,10 @@ tab_bar_right = [
 # title in one of these three values and Herdr drops the empty ones. $waiting is a chat to go
 # look at, $working one that is running, and $idle one already read. The
 # marks in front of a title are in the plugin's opening comment. $detail, under the title,
-# is in words: the decision a flag waits on, or how a stopped chat ended. Before it come the
-# counts of what runs behind the chat, $helpers in the green of a chat at work and $commands
-# in blue. $account, after it, is the chat's Claude account, barely visible. Every title is brighter than any
+# is in words: the decision a flag waits on, how a new reply ended, or what is left. The rest
+# of that line has the color of the title it explains: $why a chat is one to look at, and
+# the $helpers and the time $spent of one at work. $commands, what a stopped chat left
+# running, is blue. $account, after it, is the chat's Claude account, barely visible. Every title is brighter than any
 # detail, so each chat reads as one entry whether or not it has a second line. $heading, on
 # the first chat of each space, is the space's name.
 #
@@ -152,9 +153,11 @@ rows = [
     { token = "$idle", fg = "#a8a8a8", bold = false, dim = false },
   ],
   [
+    { token = "$why", fg = "#ff6ac1", bold = false, dim = false },
     { token = "$helpers", fg = "#4ccf4c", bold = false, dim = false },
     { token = "$commands", fg = "#6fa8dc", bold = false, dim = false },
     { token = "$detail", fg = "#868686", bold = false, dim = false },
+    { token = "$spent", fg = "#4ccf4c", bold = false, dim = false },
     { token = "$account", fg = "#5c5c5c", bold = false, dim = false },
   ],
 ]

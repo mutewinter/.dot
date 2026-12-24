@@ -35,14 +35,19 @@ overflows the sidebar.
   📐2📄   what it made that hasn't been opened: 📐 wireframes, 📄 pages, 📝 write-ups,
           🖼️ images, 🎬 video, counted above one
 
-$detail is the line under it, in words: "Working", the decision a flagged chat waits on, or
-how a stopped one ended. Ahead of that, as in "1h ⇡3 · Visitors by post", come how long ago
-it stopped and its commits that aren't on main (⇡3). The line is never empty, since Herdr
-drops an empty line and every row below would move.
+The line under it is made of these, each in a color of its own. Herdr puts " · " between
+them, so each costs three columns more than it says.
 
-$helpers and $commands lead that line, each in a color of its own: the running helper agents
-(↳2) of a chat that works, in the green of its title, and the commands a stopped one left
-running (❯2). They change while a chat works, so in front of the title they would move it.
+  $why       "asks 2" or "new", for what makes a chat one to look at
+  $helpers   the running helper agents (↳2) of a chat that works
+  $commands  the commands a stopped one left running (❯2). Both counts change while a chat
+             works, so in front of the title they would move it.
+  $detail    in words, the decision a flagged chat waits on, how one with a new reply
+             ended, or for any other what is left to do. Ahead of that, as in "⇡3 Visitors
+             by post", come its commits that aren't on main. Never empty, since Herdr drops
+             an empty line and every row below would move.
+  $spent     how long ago the user wrote to a chat that works, from half an hour on
+
 
 $account ends that line with the Claude account a chat runs on, "short" in the private
 folder's claude/statusline-accounts.json. It is a value of its own because Herdr
@@ -155,19 +160,29 @@ def chat_state(pane, chat):
     return "waiting" if chat.get("unread", status == "done") else "idle"
 
 
-def stopped(when):
-    """How long ago, once that is an hour."""
-    hours = int((time.time() - when) / 3600) if when else 0
-    if hours < 1:
+def why(pane, chat, state):
+    """What makes a chat one to look at."""
+    if state != "waiting":
         return ""
-    return f"{hours}h" if hours < 48 else f"{hours // 24}d"
+    if flags(pane):
+        return f"asks {flags(pane).strip('✋⏸️🚩⭐')}".strip()
+    return "asks" if pane["agent_status"] == "blocked" else "new"
 
 
-def read_chat(pane, clicks):
+def spent(chat):
+    """How long a chat has worked since the user wrote, in steps that rarely redraw it."""
+    asked = chat.get("working") and chat["lasting"]["asked"]
+    minutes = int((time.time() - asked) / 60) if asked else 0
+    if minutes < 30:
+        return ""
+    return "30m" if minutes < 60 else f"{minutes // 60}h" if minutes < 48 * 60 else f"{minutes // 1440}d"
+
+
+def read_chat(pane, clicks, known):
     session = pane.get("agent_session") or {}
     if session.get("agent") != "claude" or session.get("kind") != "id":
         return {}
-    return transcript.read(session["value"], pane["agent_status"] == "working", clicks)
+    return transcript.read(session["value"], pane["agent_status"] == "working", clicks, known.get(session["value"], {}))
 
 
 def running_behind(pane, chat):
@@ -203,21 +218,22 @@ def plain(text):
 def brief(text):
     """The first sentence, without articles."""
     first = re.split(r"(?<=\w\w[.!?])(?<!\bvs[.]) (?=[A-Z])", text)[0].rstrip(".")
-    opened = re.sub(r"^(?:The|An?) (\w)", lambda found: found[1].upper(), first)
+    opened = re.sub(r"^(?:[Tt]he|[Aa]n?) (\w)", lambda found: found[1], first)
+    # "iOS" keeps its first letter.
+    opened = re.sub(r"^[a-z](?![A-Z])", lambda found: found[0].upper(), opened)
     return re.sub(r"\b(?:the|an?) ", "", opened)
 
 
-def detail(pane, chat):
-    held = pane.get("tokens") or {}
+def detail(pane, chat, state):
+    left = (chat.get("lasting") or {}).get("left")
     if flags(pane):
-        ago, words = stopped(float(held.get("flagged_at") or 0)), held.get("asks", "")
-    elif chat.get("working"):
-        ago, words = "", "Working"
+        words = (pane.get("tokens") or {}).get("asks", "")
+    elif state == "waiting":
+        words = chat.get("ending", "")
     else:
-        ago, words = stopped(chat.get("stopped")), chat.get("ending", "")
+        words = left or ("Working" if chat.get("working") else chat.get("ending", ""))
     agent = pane["agent"] if pane["agent"] != "claude" else ""
-    facts = " ".join(filter(None, (agent, ago, chat.get("unlanded"))))
-    line = " · ".join(filter(None, (facts, brief(plain(words)))))
+    line = " ".join(filter(None, (agent, chat.get("unlanded"), brief(plain(words)))))
     return cut(line, 78) or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
 
 
@@ -302,7 +318,11 @@ def rename(run, only=None):
     read, left = looks(snapshot)
     panes = [pane for pane in snapshot["panes"] if not only or pane["pane_id"] in (only, left)]
     with run.part("read"):
-        chats = {pane["pane_id"]: read_chat(pane, clicks) for pane in panes if pane.get("agent")}
+        known = load("chats.json")
+        chats = {pane["pane_id"]: read_chat(pane, clicks, known) for pane in panes if pane.get("agent")}
+        sessions = {pane["pane_id"]: (pane.get("agent_session") or {}).get("value") for pane in snapshot["panes"]}
+        lasting = {sessions[pane]: chat["lasting"] for pane, chat in chats.items() if "lasting" in chat}
+        save("chats.json", {key: value for key, value in (known | lasting).items() if key in sessions.values()})
     for pane in panes:
         chat = chats.get(pane["pane_id"])
         if chat:
@@ -346,7 +366,9 @@ def rename(run, only=None):
                 "pane", pane["pane_id"], pane, states[pane["pane_id"]],
                 ("" if first else TITLE_INDENT) + lead(pane, chat) + name,
                 heading=spaces[pane["workspace_id"]] if first else "",
-                detail=detail(pane, chat),
+                why=why(pane, chat, states[pane["pane_id"]]),
+                detail=detail(pane, chat, states[pane["pane_id"]]),
+                spent=spent(chat),
                 helpers=behind.get("helpers", ""),
                 commands=behind.get("commands", ""),
                 account=marks.get(pane["pane_id"], ""),
