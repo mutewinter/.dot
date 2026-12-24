@@ -48,11 +48,6 @@ them, so each costs three columns more than it says.
              an empty line and every row below would move.
   $spent     how long ago the user wrote to a chat that works, from half an hour on
 
-
-$account ends that line with the Claude account a chat runs on, "short" in the private
-folder's claude/statusline-accounts.json. It is a value of its own because Herdr
-keeps a short one whole when it cuts a long line.
-
 $heading is the space's name, on the first of its agents only, so that it heads them all.
 Herdr has no headings of its own: this one is a line of that agent's row. It indents a
 row's first line by one column and the rest by three, so a title with no heading above it
@@ -89,11 +84,6 @@ EMPTY = "⬜"
 READING = 5
 # Herdr draws no tab narrower than a name this wide.
 TAB_COLUMNS = 4
-ACCOUNTS = os.path.join(
-    os.environ.get("DOT_PRIVATE")
-    or os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/Dotfiles"),
-    "claude/statusline-accounts.json",
-)
 # Herdr trims spaces from a value but not this blank, U+2800.
 TITLE_INDENT = "\u2800" * 2
 WORDLESS = {"working": "Working", "blocked": "Needs an answer", "done": "Done"}
@@ -245,33 +235,6 @@ def tab_name(pane, state):
     return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
-def accounts():
-    """The account each pane's Claude runs on, in short: {pane: "oh"}."""
-    try:
-        with open(ACCOUNTS) as stored:
-            known = json.load(stored)
-    except (OSError, ValueError):
-        return {}
-    ps = ["ps", "-axo", "pid=,stat=,comm="]
-    pids = [
-        fields[0]
-        for fields in (line.split(None, 2) for line in subprocess.run(ps, capture_output=True, text=True).stdout.splitlines())
-        if len(fields) == 3 and "+" in fields[1] and os.path.basename(fields[2]) == "claude"
-    ]
-    if not pids:
-        return {}
-    ps = ["ps", "eww", "-o", "command=", "-p", ",".join(pids)]
-    found = {}
-    for line in subprocess.run(ps, capture_output=True, text=True, errors="replace").stdout.splitlines():
-        # The environment follows the arguments, so the last match is the real one.
-        pane = re.findall(r" HERDR_PANE_ID=(\S+)", line)
-        folder = re.findall(r" CLAUDE_CONFIG_DIR=(\S+)", line)
-        if pane:
-            key = os.path.basename(folder[-1].rstrip("/")) if folder else ".claude"
-            found[pane[-1]] = known.get(key.lstrip("."), {}).get("short", "")
-    return found
-
-
 def set_values(kind, key, holder, state, name, **values):
     """Puts the name in the value for its state, emptying the other states', and sets the
     values given, or clears an empty one. All in one request, since Herdr redraws after
@@ -312,8 +275,6 @@ def rename(run, only=None):
     with run.part("snapshot"):
         snapshot = ask("session.snapshot")["snapshot"]
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
-    with run.part("processes"):
-        marks = accounts()
     clicks = artifacts.opened()
     read, left = looks(snapshot)
     panes = [pane for pane in snapshot["panes"] if not only or pane["pane_id"] in (only, left)]
@@ -371,7 +332,6 @@ def rename(run, only=None):
                 spent=spent(chat),
                 helpers=behind.get("helpers", ""),
                 commands=behind.get("commands", ""),
-                account=marks.get(pane["pane_id"], ""),
             )
     for space in snapshot["workspaces"]:
         held = {states[pane["pane_id"]] for pane in snapshot["panes"] if pane["workspace_id"] == space["workspace_id"] and pane.get("agent")}
