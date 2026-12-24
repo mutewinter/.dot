@@ -45,7 +45,7 @@ Other agents may be editing the same repo at the same time.
 
 ## Tools and machine
 
-- A link to instrument.work that we put anywhere else (another site, an app, a README, an email, a post) says where it was clicked: `?utm_source=<the place>&utm_content=<the button or page>`, lowercase with hyphens, such as `utm_source=quests-site&utm_content=header`. Reuse a source already in use (`rg utm_source`). Links inside the site itself, addresses a machine reads and `instrument.work/open` links go without.
+- A link to instrument.work that we put anywhere else (another site, an app, a README, an email, a post) says where it was clicked: `?utm_source=<the place>&utm_content=<the button or page>` (for a post, its own short name, the same on every site), lowercase with hyphens, such as `utm_source=quests-site&utm_content=header`. Reuse a source already in use (`rg utm_source`). Links inside the site itself, addresses a machine reads and `instrument.work/open` links go without.
 - rg: never pass `-r` (it means `--replace`, so `rg -rn` rewrites every match to `n`). Globs are `-g '*.tsx'`; `--include` doesn't exist.
 - Never open a finished visual answer or wireframe in a browser; a viewer app picks them up. Hand over every viewable output a reply names (a page, wireframe, image, PDF, folder), a subagent's included, as the `open-in-instrument` skill's link line, which carries the path. Never a bare path.
 - Anything that puts a window up takes my focus and can move my Spaces. Use `open -g`, and ask before launching an app that would come to the front.
