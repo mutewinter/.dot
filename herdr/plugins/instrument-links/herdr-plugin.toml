@@ -23,5 +23,5 @@ action = "open"
 [[link_handlers]]
 id = "web-link"
 title = "Open in Instrument"
-pattern = "^https://(www\\.)?instrument\\.work/open#"
+pattern = "^https://(www\\.)?(instrument\\.work|tryinstrument\\.com)/open#"
 action = "open"

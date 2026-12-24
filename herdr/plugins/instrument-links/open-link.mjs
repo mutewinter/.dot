@@ -9,8 +9,15 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 const PROTOCOL = "instrument";
-const WEB_OPEN = /^https:\/\/(?:www\.)?instrument\.work\/open#/i;
+// tryinstrument.com is the site's older domain, which redirects to instrument.work.
+const WEB_OPEN = /^https:\/\/(?:www\.)?(?:instrument\.work|tryinstrument\.com)\/open#/i;
 const APP_ADDRESS = /^(?:app|screen|settings|skill)\/[\w.:-]+$/;
+// The app opens no chat from a link with more words than this.
+const NEW_CHAT_WORDS_MAX = 2000;
+const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
+// A published page's host label: its id, after the words of its title if any.
+const PAGE_LABEL = /^(?=.{12,63}$)(?:[a-z0-9][a-z0-9-]*-)?([a-z2-7]{12})$/;
+const PAGE_TOKEN = /^[a-z2-7]{16}$/;
 const TAB_VALUE = /^(?:\/|~(?:\/|$)|https?:\/\/|instrument:\/\/)/i;
 // A path from the home folder: `~` alone or followed by `/`. `~user` is not one.
 const FROM_HOME = /^~(?:\/|$)/;
@@ -36,8 +43,22 @@ function decodeSegments(path) {
 const encodePath = (path) =>
   (FROM_HOME.test(path) ? `/${path}` : path).split("/").map(encodeURIComponent).join("/");
 
+/** The link that opens a new chat with the words of a `new?text=…` query typed and not sent. */
+function newChatLink(query) {
+  const text = query.split("&").find((pair) => pair.startsWith("text="));
+  const words = text && decodeFormValue(text.slice("text=".length))?.trim();
+  if (!words || words.length > NEW_CHAT_WORDS_MAX) return undefined;
+  return `${PROTOCOL}://new?text=${encodeURIComponent(words)}`;
+}
+
 /** The app link an instrument.work/open fragment names, or undefined. */
 export function appLinkForFragment(fragment) {
+  if (fragment.startsWith("new?")) return newChatLink(fragment.slice("new?".length));
+  if (fragment === "update") return `${PROTOCOL}://update`;
+  if (fragment.startsWith("update=")) {
+    const version = fragment.slice("update=".length);
+    return RELEASE_VERSION.test(version) ? `${PROTOCOL}://update?version=${version}` : undefined;
+  }
   if (APP_ADDRESS.test(fragment)) return `${PROTOCOL}://${fragment}`;
   if (isPath(fragment)) {
     const path = decodeSegments(fragment);
@@ -68,7 +89,9 @@ export function appLinkForFragment(fragment) {
     }
   }
   if (pages.length === 1 && tabs.length === 0) {
-    return `${PROTOCOL}://page/${pages[0]}${token ? `/${token}` : ""}`;
+    // The app fetches the page from its id's host, so the title's words are left off.
+    const id = PAGE_LABEL.exec(pages[0])?.[1];
+    return id && PAGE_TOKEN.test(token ?? "") ? `${PROTOCOL}://page/${id}/${token}` : undefined;
   }
   if (pages.length > 0 || tabs.length === 0) return undefined;
   const [only] = tabs;
