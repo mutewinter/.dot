@@ -278,6 +278,15 @@ sed -e "s|__DOT__|$DOT|g" -e "s|__HOME__|$HOME|g" "$DOT/scratch-cleanup/scratch-
 launchctl bootout "gui/$(id -u)/dot.scratch-cleanup" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$agent"
 
+# Mutes every sound output from 8 PM to 8 AM, on desktops only.
+if [ "$DOT_PROFILE" = desktop ]; then
+  agent="$HOME/Library/LaunchAgents/dot.night-mute.plist"
+  mkdir -p "$HOME/Library/LaunchAgents"
+  sed -e "s|__DOT__|$DOT|g" -e "s|__HOME__|$HOME|g" "$DOT/night-mute/night-mute.plist" > "$agent"
+  launchctl bootout "gui/$(id -u)/dot.night-mute" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$agent"
+fi
+
 # Visual answers and wireframes live in iCloud Drive; agents write to ~/<name>.
 pages="$HOME/Library/Mobile Documents/com~apple~CloudDocs/HTML Pages"
 if [ -d "$pages" ]; then
