@@ -15,10 +15,14 @@ its own and the title sits in one of them. ../../config.toml gives each its colo
   $working     🟡  taking a step
   $helpers     🔵  waiting on helper agents, and carries on by itself
   $background  🔵  stopped, with commands it started still running
-  $waiting     ⚪  stopped and the user's turn, until they reply: opening it isn't enough
+  $waiting     🟣  needs the user: asks something, until they reply, or stopped with a
+                   reply they haven't read
   $blocked     🔴  can't go on without an answer
-  $done        🟢  finished and not opened yet
-  $idle            finished and opened, or not started
+  $done        🟢  finished, with nothing left, and not read yet
+  $idle            read and asking nothing, or not started
+
+Read means open for READING seconds and then left. Herdr counts a chat as seen the moment
+it is opened, and flicking through the chats to find one opens them all.
 
 A title is led by marks for what else there is to know, in front because a title often
 overflows the sidebar.
@@ -73,7 +77,9 @@ import transcript
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
 SOCKET = os.environ.get("HERDR_SOCKET_PATH", os.path.expanduser("~/.config/herdr/herdr.sock"))
-DOTS = {"working": "🟡", "helpers": "🔵", "background": "🔵", "waiting": "⚪", "blocked": "🔴", "done": "🟢"}
+DOTS = {"working": "🟡", "helpers": "🔵", "background": "🔵", "waiting": "🟣", "blocked": "🔴", "done": "🟢"}
+# Seconds a reply has to be open to count as read.
+READING = 5
 # Herdr draws no tab narrower than a name this wide.
 TAB_COLUMNS = 4
 ACCOUNTS = os.path.join(
@@ -135,9 +141,29 @@ def flags(pane):
     return (pane.get("tokens") or {}).get("flags", "")
 
 
+def looks(snapshot):
+    """When each chat was last open long enough to read, and the chat just left."""
+    known, now = load("looks.json"), time.time()
+    here, was = snapshot.get("focused_pane_id"), known.get("on")
+    read = known.get("read", {})
+    if here == was:
+        return read, None
+    if was and now - known["since"] >= READING:
+        read[was] = [known["since"], now]
+    panes = {pane["pane_id"] for pane in snapshot["panes"]}
+    read = {pane: when for pane, when in read.items() if pane in panes}
+    save("looks.json", {"on": here, "since": now, "read": read})
+    return read, was
+
+
+def unread(chat, read):
+    """Whether the last reply came after the chat was last read."""
+    opened, left = read or (0, 0)
+    return bool(chat.get("stopped")) and left - max(opened, chat["stopped"]) < READING
+
+
 def chat_state(pane, chat):
-    """Whose turn it is, which Herdr doesn't know: it calls a stopped agent done until its
-    pane is opened and idle from then on."""
+    """Whether a chat needs the user, which Herdr knows only by whether it was opened."""
     status = state(pane)
     if status == "working":
         return "helpers" if chat.get("helpers") else "working"
@@ -145,9 +171,9 @@ def chat_state(pane, chat):
         return "blocked"
     if flags(pane):
         return "waiting"
-    if chat.get("behind"):
-        return "background"
-    return "waiting" if chat.get("stopped") and not chat.get("finished") else status
+    if chat.get("unread", status == "done"):
+        return "done" if chat.get("finished") else "waiting"
+    return "background" if chat.get("behind") else "idle"
 
 
 def stopped(when):
@@ -311,7 +337,8 @@ def rename(run, only=None):
         running, children = claudes(), jobs.processes()
         held = jobs.machines(children)
     clicks = artifacts.opened()
-    panes = [pane for pane in snapshot["panes"] if only in (None, pane["pane_id"])]
+    read, left = looks(snapshot)
+    panes = [pane for pane in snapshot["panes"] if not only or pane["pane_id"] in (only, left)]
     with run.part("read"):
         chats = {pane["pane_id"]: read_chat(pane, clicks) for pane in panes if pane.get("agent")}
     for pane in panes:
@@ -319,6 +346,7 @@ def rename(run, only=None):
         if chat:
             with run.part("read"):
                 chat["behind"] = behind(pane, chat)
+            chat["unread"] = unread(chat, read.get(pane["pane_id"]))
         if chat and pane["pane_id"] in running:
             with run.part("jobs"):
                 chat["jobs"] = jobs.running(running[pane["pane_id"]][0], children)
