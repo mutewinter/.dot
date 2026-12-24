@@ -141,10 +141,10 @@ tab_bar_right = [
 rows = [
   [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
   [
-    { token = "$waiting", fg = "#ffffff", bold = true, dim = false },
-    { token = "$working", fg = "#fad07a", bold = true, dim = false },
-    { token = "$helpers", fg = "#1ab2a8", bold = true, dim = false },
-    { token = "$background", fg = "#6fa8dc", bold = true, dim = false },
+    { token = "$waiting", fg = "#ff6ac1", bold = true, dim = false },
+    { token = "$working", fg = "#fad07a", bold = false, dim = false },
+    { token = "$helpers", fg = "#1ab2a8", bold = false, dim = false },
+    { token = "$background", fg = "#6fa8dc", bold = false, dim = false },
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#a8a8a8", bold = false, dim = false },
