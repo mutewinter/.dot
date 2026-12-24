@@ -18,7 +18,7 @@ value, so each state has a value of its own and the title sits in one of them.
   $working  🟢  running: the chat or its helper agents
   $idle         read and asking nothing, or not started
 
-Commands a stopped chat left running don't color it: ❯ counts them in $detail. When its
+Commands a stopped chat left running don't color its title. When its
 reply says nothing needs the user, it is $idle without being read.
 A space's name has the color of the first of these any of its chats is in.
 
@@ -37,13 +37,15 @@ overflows the sidebar.
 
 $detail is the line under it, in words: "Working", the decision a flagged chat waits on, or
 how a stopped one ended. Ahead of that, as in "1h ⇡3 · Visitors by post", come how long ago
-it stopped, its running helper agents (↳2) or the commands it left running in the background
-(❯2), and its commits that aren't on main (⇡3). The two counts change while a chat works, so
-in front of the title they would move it. The line is never empty, since Herdr drops an
-empty line and every row below would move.
+it stopped and its commits that aren't on main (⇡3). The line is never empty, since Herdr
+drops an empty line and every row below would move.
 
-$account ends that line with the mark of the Claude account a chat runs on, "mark" in the
-private folder's claude/statusline-accounts.json. It is a value of its own because Herdr
+$helpers and $commands lead that line, each in a color of its own: the running helper agents
+(↳2) of a chat that works, in the green of its title, and the commands a stopped one left
+running (❯2). They change while a chat works, so in front of the title they would move it.
+
+$account ends that line with the Claude account a chat runs on, "short" in the private
+folder's claude/statusline-accounts.json. It is a value of its own because Herdr
 keeps a short one whole when it cuts a long line.
 
 $heading is the space's name, on the first of its agents only, so that it heads them all.
@@ -168,18 +170,18 @@ def read_chat(pane, clicks):
     return transcript.read(session["value"], pane["agent_status"] == "working", clicks)
 
 
-def behind(pane, chat):
-    """The count of helper agents or commands running behind a chat, by Claude Code's
-    own status lines: its files don't record one that was cut off."""
+def running_behind(pane, chat):
+    """The count of helper agents or commands running behind a chat, under the name of
+    the value it goes in, by Claude Code's own status lines: its files don't record one that was cut off."""
     screen = (ask("pane.read", pane_id=pane["pane_id"], source="detection").get("read") or {}).get("text", "")
     if pane["agent_status"] == "working":
         # One from an earlier wait can still be in view once the chat works again.
         waits = chat.get("helpers") and re.findall(r"^\W{1,3}Waiting for (\d+) background agents? to finish", screen, re.M)
-        symbol, count = "↳", int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
+        name, symbol, count = "helpers", "↳", int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
     else:
         left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (?:shell|background task)s?\b", screen, re.M)
-        symbol, count = "❯", int(left[-1]) if left else 0
-    return f"{symbol}{count}" if count else ""
+        name, symbol, count = "commands", "❯", int(left[-1]) if left else 0
+    return {name: f"{symbol}{count}"} if count else {}
 
 
 def lead(pane, chat):
@@ -214,7 +216,7 @@ def detail(pane, chat):
     else:
         ago, words = stopped(chat.get("stopped")), chat.get("ending", "")
     agent = pane["agent"] if pane["agent"] != "claude" else ""
-    facts = " ".join(filter(None, (agent, ago, chat.get("behind"), chat.get("unlanded"))))
+    facts = " ".join(filter(None, (agent, ago, chat.get("unlanded"))))
     line = " · ".join(filter(None, (facts, brief(plain(words)))))
     return cut(line, 78) or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
 
@@ -228,7 +230,7 @@ def tab_name(pane, state):
 
 
 def accounts():
-    """The mark of the account each pane's Claude runs on: {pane: "🐢"}."""
+    """The account each pane's Claude runs on, in short: {pane: "oh"}."""
     try:
         with open(ACCOUNTS) as stored:
             known = json.load(stored)
@@ -250,7 +252,7 @@ def accounts():
         folder = re.findall(r" CLAUDE_CONFIG_DIR=(\S+)", line)
         if pane:
             key = os.path.basename(folder[-1].rstrip("/")) if folder else ".claude"
-            found[pane[-1]] = known.get(key.lstrip("."), {}).get("mark", "")
+            found[pane[-1]] = known.get(key.lstrip("."), {}).get("short", "")
     return found
 
 
@@ -305,7 +307,7 @@ def rename(run, only=None):
         chat = chats.get(pane["pane_id"])
         if chat:
             with run.part("read"):
-                chat["behind"] = behind(pane, chat)
+                chat["behind"] = running_behind(pane, chat)
             chat["unread"] = unread(chat, read.get(pane["pane_id"]))
     # A chat not read this time still has the color it was given.
     states = {
@@ -337,6 +339,7 @@ def rename(run, only=None):
             give("tab", tab["tab_id"], tab["label"], tab_name(pane, states.get(pane["pane_id"])))
         if pane.get("agent"):
             first = firsts[pane["workspace_id"]] == pane["pane_id"]
+            behind = chat.get("behind") or {}
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
             set_values(
@@ -344,6 +347,8 @@ def rename(run, only=None):
                 ("" if first else TITLE_INDENT) + lead(pane, chat) + name,
                 heading=spaces[pane["workspace_id"]] if first else "",
                 detail=detail(pane, chat),
+                helpers=behind.get("helpers", ""),
+                commands=behind.get("commands", ""),
                 account=marks.get(pane["pane_id"], ""),
             )
     for space in snapshot["workspaces"]:
