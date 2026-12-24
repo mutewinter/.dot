@@ -118,9 +118,9 @@ tab_bar_right = [
 # title in one of these seven values and Herdr drops the empty ones. $waiting is a chat that
 # stopped and wants a reply, $helpers one waiting on helper agents it started, $background
 # one that stopped with commands still running, and $done one that finished unseen. The
-# marks in front of a title are in the plugin's opening comment. $account is the mark of a
-# Claude account that has one. $detail, under the title, is in words: the current step, the
-# decision a flag waits on, or how a stopped chat ended. Every title is brighter than any
+# marks in front of a title are in the plugin's opening comment. $detail, under the title,
+# is in words: the decision a flag waits on, or how a stopped chat ended. $account, after
+# it, is the mark of the chat's Claude account. Every title is brighter than any
 # detail, so each chat reads as one entry whether or not it has a second line. $heading, on
 # the first chat of each space, is the space's name.
 #
@@ -148,9 +148,8 @@ rows = [
     { token = "$blocked", fg = "#e27373", bold = true, dim = false },
     { token = "$done", fg = "#94b979", bold = true, dim = false },
     { token = "$idle", fg = "#a8a8a8", bold = false, dim = false },
-    { token = "$account" },
   ],
-  [{ token = "$detail", fg = "#868686", bold = false, dim = false }],
+  [{ token = "$detail", fg = "#868686", bold = false, dim = false }, { token = "$account" }],
 ]
 
 # The space's name in the same colors, on one line with no branch so that the list stays

@@ -31,24 +31,21 @@ overflows the sidebar.
   📐2📄   what it made that hasn't been opened: 📐 wireframes, 📄 pages, 📝 write-ups,
           🖼️ images, 🎬 video, counted above one
 
-$detail is the line under it, in words: a working chat's current step (its helper
-agents' while it waits on them), the decision a flagged one waits on, or how a stopped
-one ended. Ahead of that, as in "1h ⇡3 · Visitors by post", come how long ago it stopped,
-its running helper agents (↳2) or the commands it left running in the background (❯2), and
-what it holds or waits on: a shared test machine, then a landing or CI and how far that is
-or a long job, or else its commits that aren't on main (⇡3). The two counts change while a
-chat works, so in front of the title they would move it. The line has no emoji, which are
-for the marks above it. It is never empty, since Herdr drops an empty line and every row
-below would move.
+$detail is the line under it, in words: "Working", the decision a flagged chat waits on, or
+how a stopped one ended. Ahead of that, as in "1h ⇡3 · Visitors by post", come how long ago
+it stopped, its running helper agents (↳2) or the commands it left running in the background
+(❯2), and its commits that aren't on main (⇡3). The two counts change while a chat works, so
+in front of the title they would move it. The line is never empty, since Herdr drops an
+empty line and every row below would move.
+
+$account ends that line with the mark of the Claude account a chat runs on, "mark" in the
+private folder's claude/statusline-accounts.json. It is a value of its own because Herdr
+keeps a short one whole when it cuts a long line.
 
 $heading is the space's name, on the first of its agents only, so that it heads them all.
 Herdr has no headings of its own: this one is a line of that agent's row. It indents a
 row's first line by one column and the rest by three, so a title with no heading above it
 is led by blanks to line up with one that has.
-
-A Claude pane also gets its account's mark in $account, for each account given a
-"mark" in the private folder's claude/statusline-accounts.json. It is a value of its
-own because Herdr keeps a short one whole when it cuts a long title.
 
 Panes get their full title, which Herdr's goto list shows.
 
@@ -70,7 +67,6 @@ import unicodedata
 
 sys.dont_write_bytecode = True
 import artifacts
-import jobs
 import timing
 import transcript
 
@@ -89,7 +85,7 @@ ACCOUNTS = os.path.join(
 )
 # Herdr trims spaces from a value but not this blank, U+2800.
 TITLE_INDENT = "\u2800" * 2
-WORDLESS = {"working": "Thinking", "blocked": "Needs an answer", "done": "Done"}
+WORDLESS = {"working": "Working", "blocked": "Needs an answer", "done": "Done"}
 STATES = ("waiting", "working", "helpers", "background", "blocked", "done", "idle")
 
 
@@ -233,15 +229,13 @@ def detail(pane, chat):
     if flags(pane):
         ago, words = stopped(float(held.get("flagged_at") or 0)), held.get("asks", "")
     elif chat.get("working"):
-        ago, words = "", chat["doing"] or "Thinking"
+        ago, words = "", "Working"
     else:
         ago, words = stopped(chat.get("stopped")), chat.get("ending", "")
     agent = pane["agent"] if pane["agent"] != "claude" else ""
-    # Commits on their way to main are what the landing says already.
-    waits = chat.get("jobs") or chat.get("unlanded")
-    facts = " ".join(filter(None, (agent, ago, chat.get("behind"), chat.get("machine"), waits)))
-    line = cut(" · ".join(filter(None, (facts, brief(plain(words))))), 78)
-    return line or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
+    facts = " ".join(filter(None, (agent, ago, chat.get("behind"), chat.get("unlanded"))))
+    line = " · ".join(filter(None, (facts, brief(plain(words)))))
+    return cut(line, 78) or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
 
 
 def tab_name(pane, chat):
@@ -256,13 +250,13 @@ def tab_name(pane, chat):
     return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
-def claudes():
-    """Each pane's Claude: {pane: (process, the mark of the account it runs on)}."""
+def accounts():
+    """The mark of the account each pane's Claude runs on: {pane: "🐢"}."""
     try:
         with open(ACCOUNTS) as stored:
-            accounts = json.load(stored)
+            known = json.load(stored)
     except (OSError, ValueError):
-        accounts = {}
+        return {}
     ps = ["ps", "-axo", "pid=,stat=,comm="]
     pids = [
         fields[0]
@@ -271,7 +265,7 @@ def claudes():
     ]
     if not pids:
         return {}
-    ps = ["ps", "eww", "-o", "pid=,command=", "-p", ",".join(pids)]
+    ps = ["ps", "eww", "-o", "command=", "-p", ",".join(pids)]
     found = {}
     for line in subprocess.run(ps, capture_output=True, text=True, errors="replace").stdout.splitlines():
         # The environment follows the arguments, so the last match is the real one.
@@ -279,29 +273,19 @@ def claudes():
         folder = re.findall(r" CLAUDE_CONFIG_DIR=(\S+)", line)
         if pane:
             key = os.path.basename(folder[-1].rstrip("/")) if folder else ".claude"
-            found[pane[-1]] = line.split(None, 1)[0], accounts.get(key.lstrip("."), {}).get("mark", "")
+            found[pane[-1]] = known.get(key.lstrip("."), {}).get("mark", "")
     return found
 
 
-def set_values(pane, **values):
-    """Sets each value on a pane, or clears it when empty."""
-    held, change = pane.get("tokens") or {}, []
-    for name, value in values.items():
-        if held.get(name, "") != value:
-            change += ["--token", f"{name}={value}"] if value else ["--clear-token", name]
-    if change:
-        herdr("pane", "report-metadata", pane["pane_id"], "--source", "agent-tabs", *change)
-
-
-def set_title(kind, key, holder, state, name):
-    """Puts the name in the value for its state and empties the other states'."""
+def set_values(kind, key, holder, state, name, **values):
+    """Puts the name in the value for its state, emptying the other states', and sets the
+    values given, or clears an empty one. All in one request, since Herdr redraws after
+    each."""
     held = holder.get("tokens") or {}
-    name = cut(name, 78)
-    stale = [other for other in STATES if other != state and other in held]
-    if held.get(state) == name and not stale:
-        return
-    clear = [arg for other in stale for arg in ("--clear-token", other)]
-    herdr(kind, "report-metadata", key, "--source", "agent-tabs", "--token", f"{state}={name}", *clear)
+    values |= {other: cut(name, 78) if other == state else "" for other in STATES}
+    change = {token: value or None for token, value in values.items() if held.get(token, "") != value}
+    if change:
+        ask(f"{kind}.report_metadata", **{f"{kind}_id": key}, source="agent-tabs", tokens=change)
 
 
 def load(name):
@@ -334,8 +318,7 @@ def rename(run, only=None):
         snapshot = ask("session.snapshot")["snapshot"]
     focused = {layout["tab_id"]: layout["focused_pane_id"] for layout in snapshot["layouts"]}
     with run.part("processes"):
-        running, children = claudes(), jobs.processes()
-        held = jobs.machines(children)
+        marks = accounts()
     clicks = artifacts.opened()
     read, left = looks(snapshot)
     panes = [pane for pane in snapshot["panes"] if not only or pane["pane_id"] in (only, left)]
@@ -347,10 +330,6 @@ def rename(run, only=None):
             with run.part("read"):
                 chat["behind"] = behind(pane, chat)
             chat["unread"] = unread(chat, read.get(pane["pane_id"]))
-        if chat and pane["pane_id"] in running:
-            with run.part("jobs"):
-                chat["jobs"] = jobs.running(running[pane["pane_id"]][0], children)
-            chat["machine"] = held.get(pane["agent_session"]["value"], "")
     spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
     firsts = {}
     for pane in snapshot["panes"]:
@@ -375,16 +354,15 @@ def rename(run, only=None):
             give("tab", tab["tab_id"], tab["label"], tab_name(pane, chat))
         if pane.get("agent"):
             first = firsts[pane["workspace_id"]] == pane["pane_id"]
-            set_values(
-                pane,
-                heading=spaces[pane["workspace_id"]] if first else "",
-                account=running.get(pane["pane_id"], ("", ""))[1],
-                detail=detail(pane, chat),
-            )
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
-            shown = chat_state(pane, chat)
-            set_title("pane", pane["pane_id"], pane, shown, ("" if first else TITLE_INDENT) + lead(pane, chat) + name)
+            set_values(
+                "pane", pane["pane_id"], pane, chat_state(pane, chat),
+                ("" if first else TITLE_INDENT) + lead(pane, chat) + name,
+                heading=spaces[pane["workspace_id"]] if first else "",
+                detail=detail(pane, chat),
+                account=marks.get(pane["pane_id"], ""),
+            )
     for space in snapshot["workspaces"]:
         working = [
             pane for pane in snapshot["panes"]
@@ -396,7 +374,7 @@ def rename(run, only=None):
             for pane in working
         )
         shown = "helpers" if waits and space["agent_status"] == "working" else state(space)
-        set_title("workspace", space["workspace_id"], space, shown, space["label"])
+        set_values("workspace", space["workspace_id"], space, shown, space["label"])
     save("names.json", after)
 
 

@@ -54,55 +54,6 @@ def parts(entry, kind):
     return [part for part in content if part.get("type") == kind] if isinstance(content, list) else []
 
 
-def step(call):
-    """A tool call in a few words, Claude's own when it gave some. A shell command
-    without any gives none, since the command itself reads as noise."""
-    given = call.get("input") or {}
-    name = call["name"].split("__")[-1].replace("_", " ")
-    for key in ("description", "summary"):
-        if isinstance(given.get(key), str) and given[key]:
-            return given[key]
-    if given.get("skill"):
-        return f"{given['skill']} skill"
-    if given.get("file_path"):
-        return f"{name} {os.path.basename(given['file_path'])}"
-    return "" if given.get("command") else name
-
-
-def last_step(messages):
-    """The latest step of the turn that has words, or "" when none does."""
-    for entry in reversed(messages):
-        for call in reversed(parts(entry, "tool_use")):
-            if step(call):
-                return step(call)
-        # A message someone typed starts a turn, and what came before it is over.
-        if entry["type"] == "user" and not parts(entry, "tool_result"):
-            break
-    return ""
-
-
-def helper_step(path):
-    """The last step of whichever helper agent wrote most recently, or its task."""
-    newest, when = None, 0
-    for helper in glob.iglob(f"{glob.escape(path[:-len('.jsonl')])}/subagents/**/*.jsonl", recursive=True):
-        try:
-            changed = os.path.getmtime(helper)
-        except OSError:
-            continue
-        if changed > when:
-            newest, when = helper, changed
-    if not newest:
-        return ""
-    said = last_step(entries(newest))
-    if said:
-        return said
-    try:
-        with open(f"{newest[:-len('.jsonl')]}.meta.json") as stored:
-            return json.load(stored).get("description") or ""
-    except (OSError, ValueError):
-        return ""
-
-
 def ending(reply):
     """The verdict its closing block ends on, or its first line without one."""
     verdicts = re.findall(r"^(?:✅|🏁|🚧)\s*\*\*(.+?)\*\*", reply, re.M)
@@ -127,7 +78,7 @@ def unlanded(messages):
 
 
 def read(session, working, clicks):
-    """{"working", "helpers": waiting on helper agents, "doing": the current step,
+    """{"working", "helpers": waiting on helper agents,
     "finished": the last reply said nothing is left, "ending": how that reply sums
     itself up, "stopped": when it came, "unlanded": code not on main,
     "unopened": what it made that has not been opened, going by when each place last was}."""
@@ -142,8 +93,7 @@ def read(session, working, clicks):
     if working:
         last = messages[-1]
         helpers = last["type"] == "assistant" and last["message"].get("stop_reason") == "end_turn"
-        doing = helper_step(path) if helpers else last_step(messages)
-        return {"helpers": helpers, "working": True, "doing": doing, "unopened": unopened}
+        return {"helpers": helpers, "working": True, "unopened": unopened}
     for entry in reversed(messages):
         text = "".join(part["text"] for part in parts(entry, "text"))
         if entry["type"] == "assistant" and text:
