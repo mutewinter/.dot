@@ -45,13 +45,15 @@ def plain(text):
 
 
 def verdict_line(path):
-    """The last line of a session's closing block, which says where its work is."""
+    """How a session's last closing block ends: its verdict and what is left."""
     found = ""
     for who, _, text in decisions.messages(path):
         if who == "claude":
             for line in text.splitlines():
                 if re.match(r"(?:✅|🚧)", line):
                     found = plain(line)
+                elif found and line.startswith("**Left:**"):
+                    found = f"{found} {plain(line)}"
     return found
 
 
