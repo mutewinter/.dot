@@ -115,9 +115,8 @@ tab_bar_right = [
 
 # A row is the session summary Claude Code and Codex write to the terminal title,
 # colored by the agent's state. The agent-tabs plugin (./plugins/agent-tabs) puts the
-# title in one of these seven values and Herdr drops the empty ones. $waiting is a chat that
-# stopped and wants a reply, $helpers one waiting on helper agents it started, $background
-# one that stopped with commands still running, and $done one that finished unseen. The
+# title in one of these three values and Herdr drops the empty ones. $waiting is a chat to go
+# look at, $working one that is running, and $idle one already read. The
 # marks in front of a title are in the plugin's opening comment. $detail, under the title,
 # is in words: the decision a flag waits on, or how a stopped chat ended. $account, after
 # it, is the mark of the chat's Claude account. Every title is brighter than any
@@ -131,10 +130,9 @@ tab_bar_right = [
 # The tab token is left out because prompt_new_tab_name above
 # generates bare numbers, which read like a shortcut and are not one.
 #
-# Token styles accept only literal hex, so these are ../ghostty/config's palette 3,
-# 1, 14, 2 and 5 spelled out, and grays between them, the way theme.custom.accent
-# above spells out palette 4. Accent itself is deliberately not reused here: it
-# marks selection, and a row would read as active, so $background is a deeper blue.
+# The pink and green have the hues of 🩷 and 🟢, which mark the same chats' tabs, since
+# Herdr can't color a tab. Accent is deliberately not reused here: it marks selection, and
+# a row would read as active.
 #
 # Most agents are Claude, so $detail names only another kind.
 [ui.sidebar.agents]
@@ -142,11 +140,7 @@ rows = [
   [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
   [
     { token = "$waiting", fg = "#ff6ac1", bold = true, dim = false },
-    { token = "$working", fg = "#fad07a", bold = false, dim = false },
-    { token = "$helpers", fg = "#1ab2a8", bold = false, dim = false },
-    { token = "$background", fg = "#6fa8dc", bold = false, dim = false },
-    { token = "$blocked", fg = "#e27373", bold = true, dim = false },
-    { token = "$done", fg = "#94b979", bold = true, dim = false },
+    { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
     { token = "$idle", fg = "#a8a8a8", bold = false, dim = false },
   ],
   [{ token = "$detail", fg = "#868686", bold = false, dim = false }, { token = "$account" }],
@@ -157,11 +151,8 @@ rows = [
 [ui.sidebar.spaces]
 rows = [
   [
-    { token = "$waiting", fg = "#ffffff", bold = true, dim = false },
-    { token = "$working", fg = "#fad07a", bold = true, dim = false },
-    { token = "$helpers", fg = "#1ab2a8", bold = true, dim = false },
-    { token = "$blocked", fg = "#e27373", bold = true, dim = false },
-    { token = "$done", fg = "#94b979", bold = true, dim = false },
+    { token = "$waiting", fg = "#ff6ac1", bold = true, dim = false },
+    { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
     { token = "$idle", fg = "#c4c4c4", bold = false, dim = false },
   ],
 ]

@@ -79,7 +79,8 @@ def unlanded(messages):
 
 def read(session, working, clicks):
     """{"working", "helpers": waiting on helper agents,
-    "finished": the last reply said nothing is left, "ending": how that reply sums
+    "finished": the last reply said nothing is left, "needless": it said nothing needs
+    the user, "ending": how that reply sums
     itself up, "stopped": when it came, "unlanded": code not on main,
     "unopened": what it made that has not been opened, going by when each place last was}."""
     paths = glob.glob(f"{PROJECTS}/*/{glob.escape(session)}.jsonl")
@@ -100,6 +101,7 @@ def read(session, working, clicks):
             when = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00")).timestamp()
             return {
                 "finished": bool(re.search(r"^🏁", text, re.M)),
+                "needless": bool(re.search(r"\bNothing needs you\.", text)),
                 "ending": ending(text),
                 "stopped": when,
                 "unlanded": unlanded(messages),

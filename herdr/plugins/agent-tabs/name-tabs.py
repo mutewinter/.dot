@@ -2,24 +2,27 @@
 """Names every tab as short as is worth it, and colors every sidebar row by the
 agent's state.
 
-  waiting on a decision   ⭐wi
-  any other agent         🟡us, or usag when idle
-  a shell                 its folder
+  go look at the chat     🩷us
+  it is running           🟢us
+  neither                 usag
+  an empty terminal       ⬜do, for its folder
+  any other terminal      its folder
 
-A decision is one the `decisions` script flagged ($flags on the pane, a symbol for
-what it takes and the count). The dots are emoji because Herdr takes no color for a
-tab, and stand for the states below, with 🏁 for a chat whose last reply said nothing is
-left. The sidebar does take colors, but only one per value, so each state has a value of
-its own and the title sits in one of them. ../../config.toml gives each its color.
+Herdr takes no color for a tab, so emoji stand in for the sidebar's colors, and a tab and
+its row always get theirs from the same reading. The sidebar takes only one color per
+value, so each state has a value of its own and the title sits in one of them.
+../../config.toml gives each its color.
 
-  $working     🟡  taking a step
-  $helpers     🔵  waiting on helper agents, and carries on by itself
-  $background  🔵  stopped, with commands it started still running
-  $waiting     🟣  needs the user: asks something, until they reply, or stopped with a
-                   reply they haven't read
-  $blocked     🔴  can't go on without an answer
-  $done        🟢  finished, with nothing left, and not read yet
-  $idle            read and asking nothing, or not started
+  $waiting  🩷  go look: can't go on without an answer, asks something, until the user
+                replies, or stopped with a reply they haven't read
+  $working  🟢  running: the chat, its helper agents, or commands it left behind
+  $idle         read and asking nothing, or not started
+
+A reply that says nothing needs the user, with commands still running, counts as running.
+A space's name has the color of the first of these any of its chats is in.
+
+A decision is one the `decisions` script flagged ($flags on the pane, a symbol for what it
+takes and the count).
 
 Read means open for READING seconds and then left. Herdr counts a chat as seen the moment
 it is opened, and flicking through the chats to find one opens them all.
@@ -73,7 +76,8 @@ import transcript
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
 SOCKET = os.environ.get("HERDR_SOCKET_PATH", os.path.expanduser("~/.config/herdr/herdr.sock"))
-DOTS = {"working": "🟡", "helpers": "🔵", "background": "🔵", "waiting": "🟣", "blocked": "🔴", "done": "🟢"}
+DOTS = {"waiting": "🩷", "working": "🟢"}
+EMPTY = "⬜"
 # Seconds a reply has to be open to count as read.
 READING = 5
 # Herdr draws no tab narrower than a name this wide.
@@ -86,7 +90,7 @@ ACCOUNTS = os.path.join(
 # Herdr trims spaces from a value but not this blank, U+2800.
 TITLE_INDENT = "\u2800" * 2
 WORDLESS = {"working": "Working", "blocked": "Needs an answer", "done": "Done"}
-STATES = ("waiting", "working", "helpers", "background", "blocked", "done", "idle")
+STATES = ("waiting", "working", "idle")
 
 
 def herdr(*args):
@@ -126,11 +130,6 @@ def title(pane):
     return plain(pane.get("terminal_title_stripped") or "") or pane["agent"]
 
 
-def state(holder):
-    status = holder["agent_status"]
-    return status if status in STATES else "idle"
-
-
 def flags(pane):
     if pane["agent_status"] == "working":
         return ""
@@ -159,17 +158,17 @@ def unread(chat, read):
 
 
 def chat_state(pane, chat):
-    """Whether a chat needs the user, which Herdr knows only by whether it was opened."""
-    status = state(pane)
+    """Whether to go look at a chat, which Herdr knows only by whether it was opened."""
+    status = pane["agent_status"]
     if status == "working":
-        return "helpers" if chat.get("helpers") else "working"
-    if status == "blocked":
-        return "blocked"
-    if flags(pane):
+        return "working"
+    if status == "blocked" or flags(pane):
         return "waiting"
+    if chat.get("behind") and chat.get("needless"):
+        return "working"
     if chat.get("unread", status == "done"):
-        return "done" if chat.get("finished") else "waiting"
-    return "background" if chat.get("behind") else "idle"
+        return "waiting"
+    return "working" if chat.get("behind") else "idle"
 
 
 def stopped(when):
@@ -238,15 +237,17 @@ def detail(pane, chat):
     return cut(line, 78) or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
 
 
-def tab_name(pane, chat):
-    mark = ""
+def empty(pane):
+    """Whether a terminal sits at its prompt."""
+    held = ask("pane.process_info", pane_id=pane["pane_id"]).get("process_info") or {}
+    return bool(held.get("shell_pid")) and held["shell_pid"] == held.get("foreground_process_group_id")
+
+
+def tab_name(pane, state):
     if pane.get("agent"):
-        if flags(pane):
-            mark = flags(pane).rstrip("0123456789")
-        elif chat.get("finished"):
-            mark = "🏁"
-        else:
-            mark = DOTS.get(chat_state(pane, chat), "")
+        mark = DOTS.get(state, "")
+    else:
+        mark = EMPTY if empty(pane) else ""
     return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
@@ -330,6 +331,12 @@ def rename(run, only=None):
             with run.part("read"):
                 chat["behind"] = behind(pane, chat)
             chat["unread"] = unread(chat, read.get(pane["pane_id"]))
+    # A chat not read this time still has the color it was given.
+    states = {
+        pane["pane_id"]: chat_state(pane, chats[pane["pane_id"]]) if pane["pane_id"] in chats
+        else next((state for state in STATES if state in (pane.get("tokens") or {})), "idle")
+        for pane in snapshot["panes"] if pane.get("agent")
+    }
     spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
     firsts = {}
     for pane in snapshot["panes"]:
@@ -351,29 +358,21 @@ def rename(run, only=None):
         give("pane", pane["pane_id"], pane.get("label") or "", title(pane))
         if focused.get(pane["tab_id"]) == pane["pane_id"]:
             tab = next(t for t in snapshot["tabs"] if t["tab_id"] == pane["tab_id"])
-            give("tab", tab["tab_id"], tab["label"], tab_name(pane, chat))
+            give("tab", tab["tab_id"], tab["label"], tab_name(pane, states.get(pane["pane_id"])))
         if pane.get("agent"):
             first = firsts[pane["workspace_id"]] == pane["pane_id"]
             # The title as the chat has it: an emoji someone put there is theirs.
             name = pane.get("terminal_title_stripped") or pane["agent"]
             set_values(
-                "pane", pane["pane_id"], pane, chat_state(pane, chat),
+                "pane", pane["pane_id"], pane, states[pane["pane_id"]],
                 ("" if first else TITLE_INDENT) + lead(pane, chat) + name,
                 heading=spaces[pane["workspace_id"]] if first else "",
                 detail=detail(pane, chat),
                 account=marks.get(pane["pane_id"], ""),
             )
     for space in snapshot["workspaces"]:
-        working = [
-            pane for pane in snapshot["panes"]
-            if pane["workspace_id"] == space["workspace_id"] and pane["agent_status"] == "working"
-        ]
-        # A chat not read this time still has the color it was given.
-        waits = working and all(
-            chats[pane["pane_id"]].get("helpers") if pane["pane_id"] in chats else "helpers" in (pane.get("tokens") or {})
-            for pane in working
-        )
-        shown = "helpers" if waits and space["agent_status"] == "working" else state(space)
+        held = {states[pane["pane_id"]] for pane in snapshot["panes"] if pane["workspace_id"] == space["workspace_id"] and pane.get("agent")}
+        shown = next((state for state in STATES if state in held), "idle")
         set_values("workspace", space["workspace_id"], space, shown, space["label"])
     save("names.json", after)
 
