@@ -144,8 +144,29 @@ tab_bar_right = [
 # a row would read as active.
 #
 # Most agents are Claude, so $detail names only another kind.
+#
+# `rows` is for Heeler, the iPhone app: it takes its layout from the first two of them and
+# reads neither colors nor rows_by_agent, where the sidebar's own are.
 [ui.sidebar.agents]
-rows = [
+rows = [["$phone"], ["$phone_line"]]
+
+[ui.sidebar.agents.rows_by_agent]
+claude = [
+  [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
+  [
+    { token = "$waiting", fg = "#ff6ac1", bold = true, dim = false },
+    { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$idle", fg = "#a8a8a8", bold = false, dim = false },
+  ],
+  [
+    { token = "$why", fg = "#ff6ac1", bold = false, dim = false },
+    { token = "$helpers", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$commands", fg = "#6fa8dc", bold = false, dim = false },
+    { token = "$detail", fg = "#868686", bold = false, dim = false },
+    { token = "$spent", fg = "#4ccf4c", bold = false, dim = false },
+  ],
+]
+codex = [
   [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
   [
     { token = "$waiting", fg = "#ff6ac1", bold = true, dim = false },

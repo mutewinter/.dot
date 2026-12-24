@@ -53,6 +53,13 @@ Herdr has no headings of its own: this one is a line of that agent's row. It ind
 row's first line by one column and the rest by three, so a title with no heading above it
 is led by blanks to line up with one that has.
 
+Heeler, the iPhone app, shows two lines a chat and draws no colors, so it gets values of
+its own.
+
+  $phone       the title and its marks, led by the emoji its tab has
+  $phone_line  the space's name, then what the line under the title says. The time comes
+               before the words, which a phone cuts off.
+
 Panes get their full title, which Herdr's goto list shows.
 
 Herdr runs this when an agent appears, changes state or is opened, for that pane alone,
@@ -235,6 +242,15 @@ def tab_name(pane, state):
     return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
+def phone(state, space, title, line):
+    """The two lines Heeler shows for a chat."""
+    parts = [space, *(line[value] for value in ("why", "helpers", "commands", "spent", "detail"))]
+    return {
+        "phone": cut(f"{DOTS.get(state, '')} {title}", 78),
+        "phone_line": cut(" · ".join(filter(None, parts)), 78),
+    }
+
+
 def set_values(kind, key, holder, state, name, **values):
     """Puts the name in the value for its state, emptying the other states', and sets the
     values given, or clears an empty one. All in one request, since Herdr redraws after
@@ -322,16 +338,21 @@ def rename(run, only=None):
             first = firsts[pane["workspace_id"]] == pane["pane_id"]
             behind = chat.get("behind") or {}
             # The title as the chat has it: an emoji someone put there is theirs.
-            name = pane.get("terminal_title_stripped") or pane["agent"]
+            name = lead(pane, chat) + (pane.get("terminal_title_stripped") or pane["agent"])
+            state, space = states[pane["pane_id"]], spaces[pane["workspace_id"]]
+            line = {
+                "why": why(pane, chat, state),
+                "detail": detail(pane, chat, state),
+                "spent": spent(chat),
+                "helpers": behind.get("helpers", ""),
+                "commands": behind.get("commands", ""),
+            }
             set_values(
-                "pane", pane["pane_id"], pane, states[pane["pane_id"]],
-                ("" if first else TITLE_INDENT) + lead(pane, chat) + name,
-                heading=spaces[pane["workspace_id"]] if first else "",
-                why=why(pane, chat, states[pane["pane_id"]]),
-                detail=detail(pane, chat, states[pane["pane_id"]]),
-                spent=spent(chat),
-                helpers=behind.get("helpers", ""),
-                commands=behind.get("commands", ""),
+                "pane", pane["pane_id"], pane, state,
+                ("" if first else TITLE_INDENT) + name,
+                heading=space if first else "",
+                **line,
+                **phone(state, space, name, line),
             )
     for space in snapshot["workspaces"]:
         held = {states[pane["pane_id"]] for pane in snapshot["panes"] if pane["workspace_id"] == space["workspace_id"] and pane.get("agent")}
