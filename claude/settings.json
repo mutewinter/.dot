@@ -3,7 +3,6 @@
   "env": {
     "AGENT_BROWSER_IDLE_TIMEOUT_MS": "600000",
     "ANTHROPIC_MODEL": "opus",
-    "BASH_DEFAULT_TIMEOUT_MS": "600000",
     "CLAUDE_CODE_SHELL": "/opt/homebrew/bin/bash"
   },
   "attribution": {
