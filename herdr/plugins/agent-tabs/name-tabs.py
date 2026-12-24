@@ -54,11 +54,12 @@ row's first line by one column and the rest by three, so a title with no heading
 is led by blanks to line up with one that has.
 
 Heeler, the iPhone app, shows two lines a chat and draws no colors, so it gets values of
-its own.
+its own. They leave out what it draws itself: a ring that turns while Herdr has the chat
+as working, and the space's name.
 
-  $phone       the title and its marks, led by the emoji its tab has
-  $phone_line  the space's name, then what the line under the title says. The time comes
-               before the words, which a phone cuts off.
+  $phone       the title and its marks, led by 🩷, or by 🟢 when only helpers run
+  $phone_line  what the line under the title says, without $why, which 🩷 and the marks
+               cover. The time comes before the words, which a phone cuts off.
 
 Panes get their full title, which Herdr's goto list shows.
 
@@ -242,11 +243,12 @@ def tab_name(pane, state):
     return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
-def phone(state, space, title, line):
+def phone(pane, state, title, line):
     """The two lines Heeler shows for a chat."""
-    parts = [space, *(line[value] for value in ("why", "helpers", "commands", "spent", "detail"))]
+    dot = "" if pane["agent_status"] == "working" else DOTS.get(state, "")
+    parts = (line[value] for value in ("helpers", "commands", "spent", "detail"))
     return {
-        "phone": cut(f"{DOTS.get(state, '')} {title}", 78),
+        "phone": cut(f"{dot} {title}", 78),
         "phone_line": cut(" · ".join(filter(None, parts)), 78),
     }
 
@@ -339,7 +341,7 @@ def rename(run, only=None):
             behind = chat.get("behind") or {}
             # The title as the chat has it: an emoji someone put there is theirs.
             name = lead(pane, chat) + (pane.get("terminal_title_stripped") or pane["agent"])
-            state, space = states[pane["pane_id"]], spaces[pane["workspace_id"]]
+            state = states[pane["pane_id"]]
             line = {
                 "why": why(pane, chat, state),
                 "detail": detail(pane, chat, state),
@@ -350,9 +352,9 @@ def rename(run, only=None):
             set_values(
                 "pane", pane["pane_id"], pane, state,
                 ("" if first else TITLE_INDENT) + name,
-                heading=space if first else "",
+                heading=spaces[pane["workspace_id"]] if first else "",
                 **line,
-                **phone(state, space, name, line),
+                **phone(pane, state, name, line),
             )
     for space in snapshot["workspaces"]:
         held = {states[pane["pane_id"]] for pane in snapshot["panes"] if pane["workspace_id"] == space["workspace_id"] and pane.get("agent")}
