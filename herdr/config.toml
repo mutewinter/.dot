@@ -78,6 +78,13 @@ type = "plugin_action"
 command = "restart-agents.restart-all-update"
 description = "update and restart all agents"
 
+# From the agent-tabs plugin (./plugins/agent-tabs). prefix+e is Herdr's edit_scrollback.
+[[keys.command]]
+key = "prefix+shift+e"
+type = "plugin_action"
+command = "agent-tabs.close-empty-terminals"
+description = "close empty terminals, keeping one in each space"
+
 [theme]
 # Inherit the outer terminal's palette so panes match the jellybeans colors
 # in ../ghostty/config rather than shipping a second palette.

@@ -5,6 +5,12 @@ min_herdr_version = "0.9.5"
 description = "Keep tab names minimal, color sidebar rows by agent state, and show machine status over the agents"
 platforms = ["macos"]
 
+[[actions]]
+id = "close-empty-terminals"
+title = "Close empty terminals"
+contexts = ["global"]
+command = ["./terminals.py"]
+
 [[startup]]
 command = ["./name-tabs.py"]
 

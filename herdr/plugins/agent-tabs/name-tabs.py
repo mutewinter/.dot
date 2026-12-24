@@ -15,10 +15,11 @@ value, so each state has a value of its own and the title sits in one of them.
 
   $waiting  🩷  go look: can't go on without an answer, asks something, until the user
                 replies, or stopped with a reply they haven't read
-  $working  🟢  running: the chat, its helper agents, or commands it left behind
+  $working  🟢  running: the chat or its helper agents
   $idle         read and asking nothing, or not started
 
-A reply that says nothing needs the user, with commands still running, counts as running.
+Commands a stopped chat left running don't color it: ❯ counts them in $detail. When its
+reply says nothing needs the user, it is $idle without being read.
 A space's name has the color of the first of these any of its chats is in.
 
 A decision is one the `decisions` script flagged ($flags on the pane, a symbol for what it
@@ -62,7 +63,6 @@ import fcntl
 import json
 import os
 import re
-import socket
 import subprocess
 import sys
 import time
@@ -72,10 +72,10 @@ sys.dont_write_bytecode = True
 import artifacts
 import timing
 import transcript
+from terminals import ask, empty
 
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
-SOCKET = os.environ.get("HERDR_SOCKET_PATH", os.path.expanduser("~/.config/herdr/herdr.sock"))
 DOTS = {"waiting": "🩷", "working": "🟢"}
 EMPTY = "⬜"
 # Seconds a reply has to be open to count as read.
@@ -95,22 +95,6 @@ STATES = ("waiting", "working", "idle")
 
 def herdr(*args):
     return subprocess.run([HERDR, *args], capture_output=True, text=True, timeout=10)
-
-
-def ask(method, **params):
-    """A request on Herdr's socket, without starting its command for each chat."""
-    with socket.socket(socket.AF_UNIX) as link:
-        link.settimeout(10)
-        link.connect(SOCKET)
-        link.sendall((json.dumps({"id": "agent-tabs", "method": method, "params": params}) + "\n").encode())
-        reply = b""
-        while not reply.endswith(b"\n"):
-            part = link.recv(1 << 16)
-            if not part:
-                break
-            reply += part
-    # A pane can close between the snapshot and a request about it.
-    return json.loads(reply).get("result") or {}
 
 
 def cut(text, columns):
@@ -165,10 +149,8 @@ def chat_state(pane, chat):
     if status == "blocked" or flags(pane):
         return "waiting"
     if chat.get("behind") and chat.get("needless"):
-        return "working"
-    if chat.get("unread", status == "done"):
-        return "waiting"
-    return "working" if chat.get("behind") else "idle"
+        return "idle"
+    return "waiting" if chat.get("unread", status == "done") else "idle"
 
 
 def stopped(when):
@@ -235,12 +217,6 @@ def detail(pane, chat):
     facts = " ".join(filter(None, (agent, ago, chat.get("behind"), chat.get("unlanded"))))
     line = " · ".join(filter(None, (facts, brief(plain(words)))))
     return cut(line, 78) or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
-
-
-def empty(pane):
-    """Whether a terminal sits at its prompt."""
-    held = ask("pane.process_info", pane_id=pane["pane_id"]).get("process_info") or {}
-    return bool(held.get("shell_pid")) and held["shell_pid"] == held.get("foreground_process_group_id")
 
 
 def tab_name(pane, state):
