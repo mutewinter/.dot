@@ -7,7 +7,7 @@ description: Review a range of recent work in the current repo and land the find
 
 A review whose deliverable is a file the user works through later, not a comment thread and not a chat message that scrolls away. Ordered by severity, every finding citing `file:line`, nothing in it the user has to re-derive.
 
-Not the same job as `/code-review`, which audits a GitHub PR and posts a comment on it. Reach for this one when the work is local, the range is a stretch of history rather than a PR, or the user wants something to read.
+Not the same job as `/code-review`, which reviews the current diff or a pull request and answers in the chat or on the PR. Reach for this one when the range is a stretch of history, or the user wants a file to work through.
 
 ## Scope the range before reading anything
 

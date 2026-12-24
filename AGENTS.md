@@ -10,7 +10,7 @@ Personal macOS dotfiles managed via `install.sh` + GNU stow.
 - `_CHAT.md` -- the same instructions for chat apps (Claude, including Cowork, and ChatGPT): `_AGENTS.md` with the code, git, and tooling rules removed and the rest made tool-neutral. Those apps keep instructions on the account with no file backing them, so nothing reads this file and `install.sh` does not link it; it is a paste source. After changing a rule in `_AGENTS.md`, carry the change here if it applies outside code, then paste the whole file into each app's account-level instructions.
 - iCloud Drive `Dotfiles/` (`$DOT_PRIVATE`) -- private counterpart to this public repo, for config that names people or is otherwise personal. Laid out by app like the repo (e.g. `Dotfiles/handy/cleanup-prompt.md`); app scripts read from it when it exists and skip that piece when it doesn't. Secrets such as API keys and licenses go in neither place.
 - `macos/profile.sh` -- prints the keyboard profile, `desktop` (Model 100) or `laptop` (built-in keys; any Mac with a battery, overridable in `~/.config/dot/profile`). App scripts that set hotkeys pick their set from it, e.g. `handy/bindings.<profile>.json`.
-- `skills/` -- agent skills, linked to `~/.agents/skills`. Per-agent skill dirs (e.g. `~/.claude/skills/*`) already point into it, so new skills need no extra linking.
+- `skills/` -- agent skills, linked to `~/.agents/skills`. Claude reads `~/.claude/skills`, where each skill has a link of its own: after adding one, run `install.sh` on each machine.
 
 ## Conventions
 

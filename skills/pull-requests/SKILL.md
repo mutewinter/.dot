@@ -62,5 +62,5 @@ End with a horizontal rule and the attribution line, using the actual model:
 ```
 ---
 
-Authored with Claude Opus 5
+Authored with Claude <model and version>
 ```
