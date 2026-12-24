@@ -2,7 +2,7 @@
 """Lists the decisions every open Claude session in Herdr is waiting on.
 
 Reads the closing block (output-styles/closing-block.md) at the end of each
-session: its flagged items and its "Still open" ones. A session drops off as
+session: its flagged items and the ones marked "still open". A session drops off as
 soon as it gets a new message. Changes nothing in a session: it only moves
 focus and, with --refresh, sets the count Herdr's sidebar shows beside a name.
 
@@ -26,6 +26,8 @@ PROJECTS = os.path.expanduser("~/.claude/projects")
 # Names tabs and sidebar rows by state and flag.
 NAME_TABS = os.path.expanduser("~/.dot/herdr/plugins/agent-tabs/name-tabs.py")
 ITEM = re.compile(r"(?:^|(?<= · ))\W{0,4}(\d+) › (.+?)(?= · \d+ › |$)")
+# What follows an item's name on its line: its verdict, and whether it is still open.
+MARK = re.compile(r" · (?=⭐|🛑|⏸|✋|still open)")
 # What an item takes, hardest first: hands, a decision, one with no recommendation,
 # or a yes, which settles a recommendation against as well as one for.
 TAKES = ("✋", "⏸️", "🚩", "⭐")
@@ -72,7 +74,7 @@ def read_block(text):
             line = line.split("you:", 1)[1].lstrip("* ") if "you:" in line else ""
         elif line.startswith("📌"):
             kind, number, line = "open", None, ""
-        elif re.match(r"(?:🆕|✅|🏁|🚧|⏳|↩️|\| )", line):
+        elif re.match(r"(?:🆕|✅|🏁|🚧|⏳|↩️|\| Code )", line):
             kind, number = None, None
         if not kind or not line.strip():
             continue
@@ -80,9 +82,11 @@ def read_block(text):
         if found:
             for match in found:
                 number = int(match[1])
-                name, _, rest = match[2].partition(":")
-                name = name.strip("* ")
-                items[number] = (kind, name, [rest.strip("* ")] if rest.strip("* ") else [])
+                named, *marks = MARK.split(match[2].replace("**", ""))
+                name, _, rest = named.partition(":")
+                said = [part.strip("* ") for part in (rest, *marks)]
+                held = "open" if "still open" in said else kind
+                items[number] = (held, name.strip("* "), [part for part in said if part and part != "still open"])
         elif number is not None:
             items[number][2].append(line.strip())
     return items

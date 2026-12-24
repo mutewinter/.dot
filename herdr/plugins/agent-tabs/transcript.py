@@ -109,7 +109,7 @@ def ending(reply):
     if verdicts:
         return verdicts[-1].rstrip(":")
     first = next((line for line in reply.splitlines() if line.strip()), "")
-    first = re.sub(r"^⏳\s*\*\*Running:\*\*\s*", "", first)
+    first = re.sub(r"^⏳\s*(?:\*\*Running:\*\*\s*)?", "", first)
     return re.sub(r"\[([^\]]*)\]\([^)]*\)|[*`#>]+", r"\1", first).strip()
 
 
