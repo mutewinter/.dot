@@ -1,13 +1,15 @@
 """What a Claude chat is up to, from the end of its transcript.
 
-Herdr says only that a chat is working. Its transcript also says whether the chat
-itself is, or has ended its turn and is waiting on helper agents it started.
+Herdr says only that a chat is working. Its transcript, and one that each of its helper
+agents keeps, also say whether the model has the turn or a command does. Nothing says
+that the model is producing anything: a turn is all there is to see until it ends.
 """
 
 import glob
 import json
 import os
 import re
+import time
 from datetime import datetime
 
 import artifacts
@@ -17,6 +19,8 @@ PROJECTS = os.path.expanduser("~/.claude/projects")
 # Claude Code also stores its requests there, megabytes at a time.
 TAIL_BYTES = (400_000, 3_000_000, 24_000_000)
 ENOUGH_MESSAGES = 20
+# A helper that hasn't written for this long isn't looked at.
+HELPER_SECONDS = 24 * 3600
 
 
 def entries(path):
@@ -72,6 +76,62 @@ def when(entry):
     return datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00")).timestamp()
 
 
+def turn(messages):
+    """Who has the turn, "model", "command" or, once it has ended, None, and since when."""
+    last = messages[-1]
+    reply = next((entry for entry in reversed(messages) if entry["type"] == "assistant"), None)
+    if not reply:
+        return "model", when(last)
+    # A message is stored as an entry for each of its parts, and every call in it is
+    # answered before the next one.
+    calls = {
+        part["id"]: part["name"]
+        for entry in messages if entry["type"] == "assistant" and entry["message"].get("id") == reply["message"].get("id")
+        for part in parts(entry, "tool_use")
+    }
+    answered = {part["tool_use_id"] for entry in messages if entry["type"] == "user" for part in parts(entry, "tool_result")}
+    if calls.keys() - answered:
+        return "command", when(last)
+    if last is reply:
+        ended = reply["message"].get("stop_reason") not in (None, "tool_use", "pause_turn")
+    else:
+        # A workflow's agent ends on the call that hands in its result.
+        ended = "StructuredOutput" in calls.values() or "[Request interrupted" in json.dumps(last["message"].get("content"))
+    return None if ended else "model", when(last)
+
+
+def helper_turns(path, known):
+    """The turn of each helper agent that isn't done, as (turn, since, whether a workflow
+    runs it), with the turn None for one that waits on its own background commands. And
+    {log: when written} for those that are done, which `known` holds from an earlier read."""
+    turns, done = [], {}
+    for log in glob.glob(f"{glob.escape(path[:-len('.jsonl')])}/subagents/**/agent-*.jsonl", recursive=True):
+        try:
+            written = os.path.getmtime(log)
+            if time.time() - written > HELPER_SECONDS:
+                continue
+            name = os.path.basename(log)
+            messages = [] if known.get(name) == written else entries(log)
+            if messages:
+                has, since = turn(messages)
+                workflow = "/workflows/" in log
+                if has or not (workflow or finished(log)):
+                    turns.append((has, since, workflow))
+                    continue
+            done[name] = written
+        except OSError:
+            continue
+    return turns, done
+
+
+def finished(log):
+    try:
+        with open(log[:-len("jsonl")] + "meta.json") as stored:
+            return bool(json.load(stored).get("finished"))
+    except (OSError, ValueError):
+        return False
+
+
 def lasting(path, messages, known):
     """{"left": what the last closing block says is left, "asked": when the user last wrote},
     starting from what an earlier read found, since a long turn pushes both out of the end
@@ -109,7 +169,7 @@ def unlanded(messages):
 
 
 def read(session, working, clicks, known):
-    """{"working", "helpers": waiting on helper agents,
+    """{"working", "turn" and "helpers" of a working chat, as `turn` and `helper_turns` say,
     "finished": the last reply said nothing is left, "needless": it said nothing needs
     the user, "ending": how that reply sums
     itself up, "stopped": when it came, "unlanded": code not on main,
@@ -124,9 +184,9 @@ def read(session, working, clicks, known):
         return {}
     always = {"unopened": artifacts.unopened(messages, clicks), "lasting": lasting(path, messages, known)}
     if working:
-        last = messages[-1]
-        helpers = last["type"] == "assistant" and last["message"].get("stop_reason") == "end_turn"
-        return {"helpers": helpers, "working": True} | always
+        helpers, done = helper_turns(path, known.get("done", {}))
+        always["lasting"]["done"] = done
+        return {"turn": turn(messages), "helpers": helpers, "working": True} | always
     for entry in reversed(messages):
         text = text_of(entry)
         if entry["type"] == "assistant" and text:

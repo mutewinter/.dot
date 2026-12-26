@@ -1,32 +1,44 @@
 #!/usr/bin/env python3
-"""Names every tab as short as is worth it, and colors every sidebar row by the
-agent's state.
+"""Names every tab as short as is worth it, and says in every sidebar row what the agent
+is up to.
 
-  go look at the chat     🩷us
-  it is running           🟢us
-  neither                 usag
-  an empty terminal       ⬜do, for its folder
-  any other terminal      its folder
+  asks the user something     🩷us
+  gone silent                 🟠us
+  it is running               🟢us
+  only commands are running   🔵us
+  none of these               usag
+  an empty terminal           ⬜do, for its folder
+  any other terminal          its folder
 
 Herdr takes no color for a tab, so emoji stand in for the sidebar's colors, and a tab and
 its row always get theirs from the same reading. The sidebar takes only one color per
-value, so each state has a value of its own and the title sits in one of them.
-../../config.toml gives each its color.
+value, so whatever has a color of its own has a value of its own. ../../config.toml gives
+each its color.
 
-  $waiting  🩷  go look: can't go on without an answer, asks something, until the user
-                replies, or stopped with a reply they haven't read
-  $working  🟢  running: the chat or its helper agents
-  $idle         read and asking nothing, or not started
+A row's title says whether there is something to read:
 
-Commands a stopped chat left running don't color its title. When its
-reply says nothing needs the user, it is $idle without being read.
-A space's name has the color of the first of these any of its chats is in.
+  $unread  the chat stopped with a reply the user hasn't read
+  $read    any other
+
+The first word under it says what the chat is up to, and is missing when that is nothing:
+
+  $asking   "asks 2": can't go on without an answer, or asks something, until the user
+            replies
+  $stuck    "stuck 5m": the model has the turn, in the chat or a helper agent, and has
+            been silent longer than it ever is
+  $working  "working": the model has the turn, or had it less than a minute ago
+  $waiting  "waiting 5m": only commands are running, those a stopped chat left behind
+            included
+
+"↳2" after one of the last three is how many helper agents haven't ended their turn.
+A space's name goes in the first of these any of its chats is in, or in $read.
 
 A decision is one the `decisions` script flagged ($flags on the pane, a symbol for what it
 takes and the count).
 
 Read means open for READING seconds and then left. Herdr counts a chat as seen the moment
-it is opened, and flicking through the chats to find one opens them all.
+it is opened, and flicking through the chats to find one opens them all. A stopped chat
+that left commands running and says nothing needs the user counts as read.
 
 A title is led by marks for what else there is to know, in front because a title often
 overflows the sidebar.
@@ -35,17 +47,13 @@ overflows the sidebar.
   📐2📄   what it made that hasn't been opened: 📐 wireframes, 📄 pages, 📝 write-ups,
           🖼️ images, 🎬 video, counted above one
 
-The line under it is made of these, each in a color of its own. Herdr puts " · " between
-them, so each costs three columns more than it says.
+After the first word come these. Herdr puts " · " between them, so each costs three
+columns more than it says.
 
-  $why       "asks 2" or "new", for what makes a chat one to look at
-  $helpers   the running helper agents (↳2) of a chat that works
-  $commands  the commands a stopped one left running (❯2). Both counts change while a chat
-             works, so in front of the title they would move it.
   $detail    in words, the decision a flagged chat waits on, how one with a new reply
              ended, or for any other what is left to do. Ahead of that, as in "⇡3 Visitors
-             by post", come its commits that aren't on main. Never empty, since Herdr drops
-             an empty line and every row below would move.
+             by post", come its commits that aren't on main. Without a first word it is
+             never empty, since Herdr drops an empty line and every row below would move.
   $spent     how long ago the user wrote to a chat that works, from half an hour on
 
 $heading is the space's name, on the first of its agents only, so that it heads them all.
@@ -55,11 +63,12 @@ is led by blanks to line up with one that has.
 
 Heeler, the iPhone app, shows two lines a chat and draws no colors, so it gets values of
 its own. They leave out what it draws itself: a ring that turns while Herdr has the chat
-as working, and the space's name.
+as working and is green once it stops until it is opened, and the space's name.
 
-  $phone       the title and its marks, led by 🩷, or by 🟢 when only helpers run
-  $phone_line  what the line under the title says, without $why, which 🩷 and the marks
-               cover. The time comes before the words, which a phone cuts off.
+  $phone       the title and its marks, led by 🩷 when it asks something
+  $phone_line  what the line under the title says, without "asks", which 🩷 and the marks
+               cover, or "working". The time comes before the words, which a phone cuts
+               off.
 
 Panes get their full title, which Herdr's goto list shows.
 
@@ -86,16 +95,24 @@ from terminals import ask, empty
 
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
-DOTS = {"waiting": "🩷", "working": "🟢"}
+DOTS = {"asking": "🩷", "stuck": "🟠", "working": "🟢", "waiting": "🔵"}
 EMPTY = "⬜"
 # Seconds a reply has to be open to count as read.
 READING = 5
+# How long only commands have to have been running before a chat waits: most take less.
+WAITING = 60
+# How long the model takes to answer at most. Of 84,000 answers, none took over 288.
+STUCK = 300
+# The minutes a time is given in, few so that it rarely redraws a row.
+STEPS = (1, 2, 5, 10, 15, 20, 30, 45)
 # Herdr draws no tab narrower than a name this wide.
 TAB_COLUMNS = 4
 # Herdr trims spaces from a value but not this blank, U+2800.
 TITLE_INDENT = "\u2800" * 2
-WORDLESS = {"working": "Working", "blocked": "Needs an answer", "done": "Done"}
-STATES = ("waiting", "working", "idle")
+WORDLESS = {"blocked": "Needs an answer", "done": "Done"}
+# In the order a space takes them from its chats.
+STATES = ("asking", "stuck", "working", "waiting")
+TITLES = ("unread", "read")
 
 
 def herdr(*args):
@@ -146,34 +163,52 @@ def unread(chat, read):
     return bool(chat.get("stopped")) and left - max(opened, chat["stopped"]) < READING
 
 
+def to_read(pane, chat):
+    """Whether a chat stopped with something the user hasn't read."""
+    if pane["agent_status"] == "working" or (chat.get("commands") and chat.get("needless")):
+        return False
+    return chat.get("unread", pane["agent_status"] == "done")
+
+
 def chat_state(pane, chat):
-    """Whether to go look at a chat, which Herdr knows only by whether it was opened."""
-    status = pane["agent_status"]
-    if status == "working":
-        return "working"
-    if status == "blocked" or flags(pane):
-        return "waiting"
-    if chat.get("behind") and chat.get("needless"):
-        return "idle"
-    return "waiting" if chat.get("unread", status == "done") else "idle"
+    """What a chat is up to, one of STATES or "", and since when if that is told."""
+    if pane["agent_status"] == "blocked" or flags(pane):
+        return "asking", None
+    if pane["agent_status"] != "working":
+        return ("waiting", chat.get("stopped")) if chat.get("commands") else ("", None)
+    if "turn" not in chat:
+        return "working", None
+    turns = [chat["turn"], *chat["helpers"]]
+    now, latest = time.time(), max(since for _, since, *_ in turns)
+    thinking = [since for has, since, *_ in turns if has == "model"]
+    if thinking and now - min(thinking) > STUCK:
+        return "stuck", min(thinking)
+    if thinking or now - latest < WAITING:
+        return "working", None
+    return "waiting", latest
 
 
-def why(pane, chat, state):
-    """What makes a chat one to look at."""
-    if state != "waiting":
+def lasted(since):
+    minutes = int((time.time() - since) / 60)
+    if minutes < 60:
+        return f"{max([1, *(step for step in STEPS if step <= minutes)])}m"
+    return f"{minutes // 60}h" if minutes < 48 * 60 else f"{minutes // 1440}d"
+
+
+def first_word(pane, chat, state, since):
+    """What a row says of its chat's state."""
+    if not state:
         return ""
-    if flags(pane):
+    if state == "asking":
         return f"asks {flags(pane).strip('✋⏸️🚩⭐')}".strip()
-    return "asks" if pane["agent_status"] == "blocked" else "new"
+    helpers = sum(1 for has, *_ in chat.get("helpers", ()) if has)
+    return " ".join(filter(None, (state, since and lasted(since), helpers and f"↳{helpers}")))
 
 
 def spent(chat):
-    """How long a chat has worked since the user wrote, in steps that rarely redraw it."""
+    """How long a chat has worked since the user wrote."""
     asked = chat.get("working") and chat["lasting"]["asked"]
-    minutes = int((time.time() - asked) / 60) if asked else 0
-    if minutes < 30:
-        return ""
-    return "30m" if minutes < 60 else f"{minutes // 60}h" if minutes < 48 * 60 else f"{minutes // 1440}d"
+    return lasted(asked) if asked and time.time() - asked >= 30 * 60 else ""
 
 
 def read_chat(pane, clicks, known):
@@ -183,18 +218,23 @@ def read_chat(pane, clicks, known):
     return transcript.read(session["value"], pane["agent_status"] == "working", clicks, known.get(session["value"], {}))
 
 
-def running_behind(pane, chat):
-    """The count of helper agents or commands running behind a chat, under the name of
-    the value it goes in, by Claude Code's own status lines: its files don't record one that was cut off."""
+def check_screen(pane, chat):
+    """Corrects a chat by Claude Code's own status lines: its files don't record a helper
+    agent or a command that was cut off, or that it is summing up a long chat."""
     screen = (ask("pane.read", pane_id=pane["pane_id"], source="detection").get("read") or {}).get("text", "")
-    if pane["agent_status"] == "working":
-        # One from an earlier wait can still be in view once the chat works again.
-        waits = chat.get("helpers") and re.findall(r"^\W{1,3}Waiting for (\d+) background agents? to finish", screen, re.M)
-        name, symbol, count = "helpers", "↳", int(waits[-1]) if waits else len(re.findall(r"^\s*◯ ", screen, re.M))
-    else:
+    if pane["agent_status"] != "working":
         left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (?:shell|background task)s?\b", screen, re.M)
-        name, symbol, count = "commands", "❯", int(left[-1]) if left else 0
-    return {name: f"{symbol}{count}"} if count else {}
+        chat["commands"] = int(left[-1]) if left else 0
+        return
+    if "turn" not in chat:
+        return
+    if re.search(r"^\W{1,3}Compacting conversation", screen, re.M):
+        chat["turn"] = ("model", time.time())
+    # A workflow is one line there, whatever number of agents it runs.
+    listed = len(re.findall(r"^\s*◯ ", screen, re.M))
+    own = sorted((helper for helper in chat["helpers"] if not helper[2]), key=lambda helper: -helper[1])
+    own = own[:listed] if listed else [helper for helper in own if time.time() - helper[1] < STUCK]
+    chat["helpers"] = own + [helper for helper in chat["helpers"] if helper[2]]
 
 
 def lead(pane, chat):
@@ -222,17 +262,17 @@ def brief(text):
     return re.sub(r"\b(?:the|an?) ", "", opened)
 
 
-def detail(pane, chat, state):
+def detail(pane, chat, state, new):
     left = (chat.get("lasting") or {}).get("left")
     if flags(pane):
         words = (pane.get("tokens") or {}).get("asks", "")
-    elif state == "waiting":
+    elif new or state == "asking":
         words = chat.get("ending", "")
     else:
-        words = left or ("Working" if chat.get("working") else chat.get("ending", ""))
+        words = left or chat.get("ending", "")
     agent = pane["agent"] if pane["agent"] != "claude" else ""
     line = " ".join(filter(None, (agent, chat.get("unlanded"), brief(plain(words)))))
-    return cut(line, 78) or WORDLESS.get(pane["agent_status"], "Idle" if chat else "New chat")
+    return cut(line, 78) or WORDLESS.get(pane["agent_status"], "" if state else "Idle" if chat else "New chat")
 
 
 def tab_name(pane, state):
@@ -243,25 +283,28 @@ def tab_name(pane, state):
     return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
 
 
-def phone(pane, state, title, line):
+def phone(state, title, word, line):
     """The two lines Heeler shows for a chat."""
-    dot = "" if pane["agent_status"] == "working" else DOTS.get(state, "")
-    parts = (line[value] for value in ("helpers", "commands", "spent", "detail"))
+    dot = DOTS["asking"] if state == "asking" else ""
+    said = "" if state == "asking" else word.removeprefix("working").strip()
     return {
         "phone": cut(f"{dot} {title}", 78),
-        "phone_line": cut(" · ".join(filter(None, parts)), 78),
+        "phone_line": cut(" · ".join(filter(None, (said, line["spent"], line["detail"]))), 78) or "Working",
     }
 
 
-def set_values(kind, key, holder, state, name, **values):
-    """Puts the name in the value for its state, emptying the other states', and sets the
-    values given, or clears an empty one. All in one request, since Herdr redraws after
-    each."""
+def set_values(kind, key, holder, **values):
+    """Sets the values given, or clears an empty one. All in one request, since Herdr
+    redraws after each."""
     held = holder.get("tokens") or {}
-    values |= {other: cut(name, 78) if other == state else "" for other in STATES}
     change = {token: value or None for token, value in values.items() if held.get(token, "") != value}
     if change:
         ask(f"{kind}.report_metadata", **{f"{kind}_id": key}, source="agent-tabs", tokens=change)
+
+
+def one_of(names, name, text):
+    """The value `name` with the text, and the others empty."""
+    return {other: cut(text, 78) if other == name else "" for other in names}
 
 
 def load(name):
@@ -306,12 +349,12 @@ def rename(run, only=None):
         chat = chats.get(pane["pane_id"])
         if chat:
             with run.part("read"):
-                chat["behind"] = running_behind(pane, chat)
+                check_screen(pane, chat)
             chat["unread"] = unread(chat, read.get(pane["pane_id"]))
-    # A chat not read this time still has the color it was given.
+    # A chat not read this time still has the state it was given.
     states = {
         pane["pane_id"]: chat_state(pane, chats[pane["pane_id"]]) if pane["pane_id"] in chats
-        else next((state for state in STATES if state in (pane.get("tokens") or {})), "idle")
+        else (next((state for state in STATES if state in (pane.get("tokens") or {})), ""), None)
         for pane in snapshot["panes"] if pane.get("agent")
     }
     spaces = {space["workspace_id"]: space["label"] for space in snapshot["workspaces"]}
@@ -335,31 +378,29 @@ def rename(run, only=None):
         give("pane", pane["pane_id"], pane.get("label") or "", title(pane))
         if focused.get(pane["tab_id"]) == pane["pane_id"]:
             tab = next(t for t in snapshot["tabs"] if t["tab_id"] == pane["tab_id"])
-            give("tab", tab["tab_id"], tab["label"], tab_name(pane, states.get(pane["pane_id"])))
+            give("tab", tab["tab_id"], tab["label"], tab_name(pane, states.get(pane["pane_id"], ("", None))[0]))
         if pane.get("agent"):
             first = firsts[pane["workspace_id"]] == pane["pane_id"]
-            behind = chat.get("behind") or {}
             # The title as the chat has it: an emoji someone put there is theirs.
             name = lead(pane, chat) + (pane.get("terminal_title_stripped") or pane["agent"])
-            state = states[pane["pane_id"]]
+            state, since = states[pane["pane_id"]]
+            word, new = first_word(pane, chat, state, since), to_read(pane, chat)
             line = {
-                "why": why(pane, chat, state),
-                "detail": detail(pane, chat, state),
-                "spent": spent(chat),
-                "helpers": behind.get("helpers", ""),
-                "commands": behind.get("commands", ""),
+                "detail": detail(pane, chat, state, new),
+                "spent": spent(chat) if state == "working" else "",
             }
             set_values(
-                "pane", pane["pane_id"], pane, state,
-                ("" if first else TITLE_INDENT) + name,
+                "pane", pane["pane_id"], pane,
                 heading=spaces[pane["workspace_id"]] if first else "",
+                **one_of(TITLES, "unread" if new else "read", ("" if first else TITLE_INDENT) + name),
+                **one_of(STATES, state, word),
                 **line,
-                **phone(pane, state, name, line),
+                **phone(state, name, word, line),
             )
     for space in snapshot["workspaces"]:
-        held = {states[pane["pane_id"]] for pane in snapshot["panes"] if pane["workspace_id"] == space["workspace_id"] and pane.get("agent")}
-        shown = next((state for state in STATES if state in held), "idle")
-        set_values("workspace", space["workspace_id"], space, shown, space["label"])
+        held = {states[pane["pane_id"]][0] for pane in snapshot["panes"] if pane["workspace_id"] == space["workspace_id"] and pane.get("agent")}
+        shown = next((state for state in STATES if state in held), "read")
+        set_values("workspace", space["workspace_id"], space, **one_of((*STATES, "read"), shown, space["label"]))
     save("names.json", after)
 
 

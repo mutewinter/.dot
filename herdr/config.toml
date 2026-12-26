@@ -120,17 +120,14 @@ tab_bar_right = [
   { type = "zoom" },
 ]
 
-# A row is the session summary Claude Code and Codex write to the terminal title,
-# colored by the agent's state. The agent-tabs plugin (./plugins/agent-tabs) puts the
-# title in one of these three values and Herdr drops the empty ones. $waiting is a chat to go
-# look at, $working one that is running, and $idle one already read. The
-# marks in front of a title are in the plugin's opening comment. $detail, under the title,
-# is in words: the decision a flag waits on, how a new reply ended, or what is left. The rest
-# of that line has the color of the title it explains: $why a chat is one to look at, and
-# the $helpers and the time $spent of one at work. $commands, what a stopped chat left
-# running, is blue. Every title is brighter than any
-# detail, so each chat reads as one entry whether or not it has a second line. $heading, on
-# the first chat of each space, is the space's name.
+# A row is the session summary Claude Code and Codex write to the terminal title, over
+# what the chat is up to. The agent-tabs plugin (./plugins/agent-tabs) sets the values, and
+# Herdr drops the empty ones. The title is $unread, in bold, or $read. The first word under
+# it is the only one with a color, so that it can be scanned for: $asking something,
+# $stuck, $working, or $waiting for commands. $detail is in words: the decision an
+# asking chat waits on, how a new reply ended, or what is left. The marks in front of a
+# title are in the plugin's opening comment. $heading, on the first chat of each space, is
+# the space's name.
 #
 # A window draws rows from its own machine's copy of this file, and reads that again
 # when the machine in focus there reloads. So for a laptop showing the Studio's chats,
@@ -139,8 +136,8 @@ tab_bar_right = [
 # The tab token is left out because prompt_new_tab_name above
 # generates bare numbers, which read like a shortcut and are not one.
 #
-# The pink and green have the hues of 🩷 and 🟢, which mark the same chats' tabs, since
-# Herdr can't color a tab. Accent is deliberately not reused here: it marks selection, and
+# The colors have the hues of 🩷🟠🟢🔵, which mark the same chats' tabs, since Herdr can't
+# color a tab. Accent is deliberately not reused here: it marks selection, and
 # a row would read as active.
 #
 # Most agents are Claude, so $detail names only another kind.
@@ -155,31 +152,31 @@ rows = [["$phone"], ["workspace", "$phone_line"]]
 claude = [
   [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
   [
-    { token = "$waiting", fg = "#ff6ac1", bold = true, dim = false },
-    { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
-    { token = "$idle", fg = "#a8a8a8", bold = false, dim = false },
+    { token = "$unread", fg = "#ffffff", bold = true, dim = false },
+    { token = "$read", fg = "#a8a8a8", bold = false, dim = false },
   ],
   [
-    { token = "$why", fg = "#ff6ac1", bold = false, dim = false },
-    { token = "$helpers", fg = "#4ccf4c", bold = false, dim = false },
-    { token = "$commands", fg = "#6fa8dc", bold = false, dim = false },
+    { token = "$asking", fg = "#ff6ac1", bold = false, dim = false },
+    { token = "$stuck", fg = "#ff9f43", bold = false, dim = false },
+    { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$waiting", fg = "#6fa8dc", bold = false, dim = false },
     { token = "$detail", fg = "#868686", bold = false, dim = false },
-    { token = "$spent", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$spent", fg = "#868686", bold = false, dim = false },
   ],
 ]
 codex = [
   [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
   [
-    { token = "$waiting", fg = "#ff6ac1", bold = true, dim = false },
-    { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
-    { token = "$idle", fg = "#a8a8a8", bold = false, dim = false },
+    { token = "$unread", fg = "#ffffff", bold = true, dim = false },
+    { token = "$read", fg = "#a8a8a8", bold = false, dim = false },
   ],
   [
-    { token = "$why", fg = "#ff6ac1", bold = false, dim = false },
-    { token = "$helpers", fg = "#4ccf4c", bold = false, dim = false },
-    { token = "$commands", fg = "#6fa8dc", bold = false, dim = false },
+    { token = "$asking", fg = "#ff6ac1", bold = false, dim = false },
+    { token = "$stuck", fg = "#ff9f43", bold = false, dim = false },
+    { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$waiting", fg = "#6fa8dc", bold = false, dim = false },
     { token = "$detail", fg = "#868686", bold = false, dim = false },
-    { token = "$spent", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$spent", fg = "#868686", bold = false, dim = false },
   ],
 ]
 
@@ -188,9 +185,11 @@ codex = [
 [ui.sidebar.spaces]
 rows = [
   [
-    { token = "$waiting", fg = "#ff6ac1", bold = true, dim = false },
+    { token = "$asking", fg = "#ff6ac1", bold = false, dim = false },
+    { token = "$stuck", fg = "#ff9f43", bold = false, dim = false },
     { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
-    { token = "$idle", fg = "#c4c4c4", bold = false, dim = false },
+    { token = "$waiting", fg = "#6fa8dc", bold = false, dim = false },
+    { token = "$read", fg = "#c4c4c4", bold = false, dim = false },
   ],
 ]
 
