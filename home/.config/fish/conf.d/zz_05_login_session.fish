@@ -14,3 +14,15 @@ if status is-interactive; and test (uname) = Darwin; and set -q SECURITYSESSIONI
         set_color normal
     end
 end
+
+# A herdr server started over SSH has no login session at all, so there is no
+# SECURITYSESSIONID to compare. Its panes can't read keychain secrets, which gh
+# reports as an invalid token.
+if status is-interactive; and test (uname) = Darwin; and set -q HERDR_ENV; and not set -q SECURITYSESSIONID
+    if not security show-keychain-info ~/Library/Keychains/login.keychain-db &>/dev/null
+        set_color yellow
+        echo "This herdr server was started outside the desktop login; gh and other keychain logins will fail here (the logins themselves are fine)."
+        echo "Restart it from Ghostty on this Mac: herdr server stop; and herdr"
+        set_color normal
+    end
+end
