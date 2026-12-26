@@ -21,10 +21,10 @@ The first word under it says what the chat is up to, and is missing when that is
   $stuck    "stuck 5m": the model has the turn, in the chat or a helper agent, and has
             been silent longer than it ever is
   $working  "working": the model has the turn, or had it less than a minute ago
-  $waiting  "waiting 5m": only commands are running, those a stopped chat left behind
-            included
+  $running  "running 5m": still in the middle of its work, with only commands running
+  $left     "left on 5m": stopped, with commands it started still running
 
-"↳2" after one of the last three is how many helper agents haven't ended their turn.
+"↳2" after any of these but the first and last is how many helper agents haven't ended their turn.
 A space's name goes in the first of these any of its chats is in, or in $read.
 
 A decision is one the `decisions` script flagged ($flags on the pane, a symbol for what it
@@ -94,8 +94,8 @@ ASKING = "🩷"
 EMPTY = "$"
 # Seconds a reply has to be open to count as read.
 READING = 5
-# How long only commands have to have been running before a chat waits: most take less.
-WAITING = 60
+# How long only commands have to have been running before a row says so: most take less.
+RUNNING = 60
 # How long the model takes to answer at most. Of 84,000 answers, none took over 288.
 STUCK = 300
 # The minutes a time is given in, few so that it rarely redraws a row.
@@ -107,7 +107,7 @@ TITLE_INDENT = "\u2800" * 2
 LINE_INDENT = "\u2800" * 2
 WORDLESS = {"blocked": "Needs an answer", "done": "Done"}
 # In the order a space takes them from its chats.
-STATES = ("asking", "stuck", "working", "waiting")
+STATES = ("asking", "stuck", "working", "running", "left")
 TITLES = ("unread", "read")
 
 
@@ -171,7 +171,7 @@ def chat_state(pane, chat):
     if pane["agent_status"] == "blocked" or flags(pane):
         return "asking", None
     if pane["agent_status"] != "working":
-        return ("waiting", chat.get("stopped")) if chat.get("commands") else ("", None)
+        return ("left", chat.get("stopped")) if chat.get("commands") else ("", None)
     if "turn" not in chat:
         return "working", None
     turns = [chat["turn"], *chat["helpers"]]
@@ -179,9 +179,9 @@ def chat_state(pane, chat):
     thinking = [since for has, since, *_ in turns if has == "model"]
     if thinking and now - min(thinking) > STUCK:
         return "stuck", min(thinking)
-    if thinking or now - latest < WAITING:
+    if thinking or now - latest < RUNNING:
         return "working", None
-    return "waiting", latest
+    return "running", latest
 
 
 def lasted(since):
@@ -198,7 +198,8 @@ def first_word(pane, chat, state, since):
     if state == "asking":
         return f"asks {flags(pane).strip('✋⏸️🚩⭐')}".strip()
     helpers = sum(1 for has, *_ in chat.get("helpers", ()) if has)
-    return " ".join(filter(None, (state, since and lasted(since), helpers and f"↳{helpers}")))
+    said = "left on" if state == "left" else state
+    return " ".join(filter(None, (said, since and lasted(since), helpers and f"↳{helpers}")))
 
 
 def spent(chat):

@@ -15,8 +15,9 @@ from datetime import datetime
 import artifacts
 
 PROJECTS = os.path.expanduser("~/.claude/projects")
-# A file for each running Claude Code, which says what session it has and since when.
-RUNNING = os.path.expanduser("~/.claude/sessions")
+# A file for each running Claude Code, which says what session it has and since when. Each
+# account has a folder of its own.
+RUNNING = os.path.expanduser("~/.claude*/sessions")
 # How much of the end to read: more each time until it holds enough messages, since
 # Claude Code also stores its requests there, megabytes at a time.
 TAIL_BYTES = (400_000, 3_000_000, 24_000_000)

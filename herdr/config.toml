@@ -124,7 +124,7 @@ tab_bar_right = [
 # what the chat is up to. The agent-tabs plugin (./plugins/agent-tabs) sets the values, and
 # Herdr drops the empty ones. The title is $unread, in bold, or $read. The first word under
 # it is the only one with a color, so that it can be scanned for: $asking something,
-# $stuck, $working, or $waiting for commands. $detail is in words: the decision an
+# $stuck, $working, $running only commands, or stopped with some $left on. $detail is in words: the decision an
 # asking chat waits on, how a new reply ended, or what is left. The marks in front of a
 # title are in the plugin's opening comment. $heading, on the first chat of each space, is
 # the space's name.
@@ -158,7 +158,8 @@ claude = [
     { token = "$asking", fg = "#ff6ac1", bold = false, dim = false },
     { token = "$stuck", fg = "#ff9f43", bold = false, dim = false },
     { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
-    { token = "$waiting", fg = "#6fa8dc", bold = false, dim = false },
+    { token = "$running", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$left", fg = "#6fa8dc", bold = false, dim = false },
     { token = "$detail", fg = "#868686", bold = false, dim = false },
     { token = "$spent", fg = "#868686", bold = false, dim = false },
   ],
@@ -173,7 +174,8 @@ codex = [
     { token = "$asking", fg = "#ff6ac1", bold = false, dim = false },
     { token = "$stuck", fg = "#ff9f43", bold = false, dim = false },
     { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
-    { token = "$waiting", fg = "#6fa8dc", bold = false, dim = false },
+    { token = "$running", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$left", fg = "#6fa8dc", bold = false, dim = false },
     { token = "$detail", fg = "#868686", bold = false, dim = false },
     { token = "$spent", fg = "#868686", bold = false, dim = false },
   ],
@@ -187,7 +189,8 @@ rows = [
     { token = "$asking", fg = "#ff6ac1", bold = false, dim = false },
     { token = "$stuck", fg = "#ff9f43", bold = false, dim = false },
     { token = "$working", fg = "#4ccf4c", bold = false, dim = false },
-    { token = "$waiting", fg = "#6fa8dc", bold = false, dim = false },
+    { token = "$running", fg = "#4ccf4c", bold = false, dim = false },
+    { token = "$left", fg = "#6fa8dc", bold = false, dim = false },
     { token = "$read", fg = "#c4c4c4", bold = false, dim = false },
   ],
 ]
