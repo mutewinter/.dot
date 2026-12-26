@@ -15,6 +15,8 @@ from datetime import datetime
 import artifacts
 
 PROJECTS = os.path.expanduser("~/.claude/projects")
+# A file for each running Claude Code, which says what session it has and since when.
+RUNNING = os.path.expanduser("~/.claude/sessions")
 # How much of the end to read: more each time until it holds enough messages, since
 # Claude Code also stores its requests there, megabytes at a time.
 TAIL_BYTES = (400_000, 3_000_000, 24_000_000)
@@ -100,15 +102,31 @@ def turn(messages):
     return None if ended else "model", when(last)
 
 
+def started(session):
+    """When the Claude Code that has a session open was started, or 0."""
+    times = [0]
+    for path in glob.glob(f"{RUNNING}/*.json"):
+        try:
+            with open(path) as stored:
+                running = json.load(stored)
+        except (OSError, ValueError):
+            continue
+        if running.get("sessionId") == session:
+            times.append(running.get("startedAt", 0) / 1000)
+    return max(times)
+
+
 def helper_turns(path, known):
     """The turn of each helper agent that isn't done, as (turn, since, whether a workflow
     runs it), with the turn None for one that waits on its own background commands. And
     {log: when written} for those that are done, which `known` holds from an earlier read."""
     turns, done = [], {}
+    # Quitting Claude Code ends its helpers with nothing in their logs to say so.
+    oldest = max(started(os.path.basename(path)[:-len(".jsonl")]), time.time() - HELPER_SECONDS)
     for log in glob.glob(f"{glob.escape(path[:-len('.jsonl')])}/subagents/**/agent-*.jsonl", recursive=True):
         try:
             written = os.path.getmtime(log)
-            if time.time() - written > HELPER_SECONDS:
+            if written < oldest:
                 continue
             name = os.path.basename(log)
             messages = [] if known.get(name) == written else entries(log)

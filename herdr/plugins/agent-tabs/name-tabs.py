@@ -216,7 +216,8 @@ def read_chat(pane, clicks, known):
 
 def check_screen(pane, chat):
     """Corrects a chat by Claude Code's own status lines: its files don't record a helper
-    agent or a command that was cut off, or that it is summing up a long chat."""
+    agent or a command that was cut off, or that it is summing up a long chat, and get a
+    new message only after Herdr has the chat as working."""
     screen = (ask("pane.read", pane_id=pane["pane_id"], source="detection").get("read") or {}).get("text", "")
     if pane["agent_status"] != "working":
         left = re.findall(r"^\s*⏵⏵ .*?· (\d+) (?:shell|background task)s?\b", screen, re.M)
@@ -224,13 +225,20 @@ def check_screen(pane, chat):
         return
     if "turn" not in chat:
         return
-    if re.search(r"^\W{1,3}Compacting conversation", screen, re.M):
+    began = chat["turn"][0] is None and (not chat["helpers"] or re.search(r"^\W{1,3}\w[^\n(]*… \(\d", screen, re.M))
+    if began or re.search(r"^\W{1,3}Compacting conversation", screen, re.M):
         chat["turn"] = ("model", time.time())
-    # A workflow is one line there, whatever number of agents it runs.
-    listed = len(re.findall(r"^\s*◯ ", screen, re.M))
-    own = sorted((helper for helper in chat["helpers"] if not helper[2]), key=lambda helper: -helper[1])
-    own = own[:listed] if listed else [helper for helper in own if time.time() - helper[1] < STUCK]
-    chat["helpers"] = own + [helper for helper in chat["helpers"] if helper[2]]
+    # A workflow is one line there, with a bar, whatever number of agents it runs.
+    listed = re.findall(r"^\s*◯ .*", screen, re.M)
+    bars = sum("▰" in line or "▱" in line for line in listed)
+    chat["helpers"].sort(key=lambda helper: -helper[1])
+    kept = []
+    for workflow, count in ((False, len(listed) - bars), (True, bars)):
+        helpers = [helper for helper in chat["helpers"] if helper[2] == workflow]
+        if not count:
+            helpers = [helper for helper in helpers if time.time() - helper[1] < STUCK]
+        kept += helpers if workflow else helpers[:count or None]
+    chat["helpers"] = kept
 
 
 def lead(pane, chat):
