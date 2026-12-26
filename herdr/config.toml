@@ -93,7 +93,7 @@ name = "terminal"
 [theme.custom]
 accent = "#97bedc"
 # The current row, and navigate mode's cursor row. Herdr's own gray is too close
-# to the gray of an idle agent's title below.
+# to the gray of a read chat's title below.
 active_row_bg = "#2e2e2e"
 selection_bg = "#26343f"
 
@@ -136,9 +136,8 @@ tab_bar_right = [
 # The tab token is left out because prompt_new_tab_name above
 # generates bare numbers, which read like a shortcut and are not one.
 #
-# The colors have the hues of 🩷🟠🟢🔵, which mark the same chats' tabs, since Herdr can't
-# color a tab. Accent is deliberately not reused here: it marks selection, and
-# a row would read as active.
+# Accent is deliberately not reused here: it marks selection, and a row would read as
+# active.
 #
 # Most agents are Claude, so $detail names only another kind.
 #
@@ -153,7 +152,7 @@ claude = [
   [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
   [
     { token = "$unread", fg = "#ffffff", bold = true, dim = false },
-    { token = "$read", fg = "#a8a8a8", bold = false, dim = false },
+    { token = "$read", fg = "#c0c0c0", bold = false, dim = false },
   ],
   [
     { token = "$asking", fg = "#ff6ac1", bold = false, dim = false },
@@ -168,7 +167,7 @@ codex = [
   [{ token = "$heading", fg = "#c6b6ee", bold = true, dim = false }],
   [
     { token = "$unread", fg = "#ffffff", bold = true, dim = false },
-    { token = "$read", fg = "#a8a8a8", bold = false, dim = false },
+    { token = "$read", fg = "#c0c0c0", bold = false, dim = false },
   ],
   [
     { token = "$asking", fg = "#ff6ac1", bold = false, dim = false },

@@ -2,18 +2,12 @@
 """Names every tab as short as is worth it, and says in every sidebar row what the agent
 is up to.
 
-  asks the user something     🩷us
-  gone silent                 🟠us
-  it is running               🟢us
-  only commands are running   🔵us
-  none of these               usag
-  an empty terminal           ⬜do, for its folder
-  any other terminal          its folder
+A tab is named for its chat's title, or for its folder when it holds a terminal, with a $
+in front when that is empty. It says nothing of a chat's state: Herdr takes no color for a
+tab, and a mark would cost a name this short half its letters.
 
-Herdr takes no color for a tab, so emoji stand in for the sidebar's colors, and a tab and
-its row always get theirs from the same reading. The sidebar takes only one color per
-value, so whatever has a color of its own has a value of its own. ../../config.toml gives
-each its color.
+The sidebar takes only one color per value, so whatever has a color of its own has a value
+of its own. ../../config.toml gives each its color.
 
 A row's title says whether there is something to read:
 
@@ -59,7 +53,8 @@ columns more than it says.
 $heading is the space's name, on the first of its agents only, so that it heads them all.
 Herdr has no headings of its own: this one is a line of that agent's row. It indents a
 row's first line by one column and the rest by three, so a title with no heading above it
-is led by blanks to line up with one that has.
+is led by blanks to line up with one that has. The line under a title is led by blanks
+too, to start further in than any title: that is what tells one chat from the next.
 
 Heeler, the iPhone app, shows two lines a chat and draws no colors, so it gets values of
 its own. They leave out what it draws itself: a ring that turns while Herdr has the chat
@@ -95,8 +90,8 @@ from terminals import ask, empty
 
 STATE = os.path.expanduser("~/.local/state/agent-tabs")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
-DOTS = {"asking": "🩷", "stuck": "🟠", "working": "🟢", "waiting": "🔵"}
-EMPTY = "⬜"
+ASKING = "🩷"
+EMPTY = "$"
 # Seconds a reply has to be open to count as read.
 READING = 5
 # How long only commands have to have been running before a chat waits: most take less.
@@ -109,6 +104,7 @@ STEPS = (1, 2, 5, 10, 15, 20, 30, 45)
 TAB_COLUMNS = 4
 # Herdr trims spaces from a value but not this blank, U+2800.
 TITLE_INDENT = "\u2800" * 2
+LINE_INDENT = "\u2800" * 2
 WORDLESS = {"blocked": "Needs an answer", "done": "Done"}
 # In the order a space takes them from its chats.
 STATES = ("asking", "stuck", "working", "waiting")
@@ -275,17 +271,13 @@ def detail(pane, chat, state, new):
     return cut(line, 78) or WORDLESS.get(pane["agent_status"], "" if state else "Idle" if chat else "New chat")
 
 
-def tab_name(pane, state):
-    if pane.get("agent"):
-        mark = DOTS.get(state, "")
-    else:
-        mark = EMPTY if empty(pane) else ""
-    return mark + cut(title(pane), TAB_COLUMNS - (2 if mark else 0))
+def tab_name(pane):
+    return cut((EMPTY if empty(pane) else "") + title(pane), TAB_COLUMNS)
 
 
 def phone(state, title, word, line):
     """The two lines Heeler shows for a chat."""
-    dot = DOTS["asking"] if state == "asking" else ""
+    dot = ASKING if state == "asking" else ""
     said = "" if state == "asking" else word.removeprefix("working").strip()
     return {
         "phone": cut(f"{dot} {title}", 78),
@@ -378,7 +370,7 @@ def rename(run, only=None):
         give("pane", pane["pane_id"], pane.get("label") or "", title(pane))
         if focused.get(pane["tab_id"]) == pane["pane_id"]:
             tab = next(t for t in snapshot["tabs"] if t["tab_id"] == pane["tab_id"])
-            give("tab", tab["tab_id"], tab["label"], tab_name(pane, states.get(pane["pane_id"], ("", None))[0]))
+            give("tab", tab["tab_id"], tab["label"], tab_name(pane))
         if pane.get("agent"):
             first = firsts[pane["workspace_id"]] == pane["pane_id"]
             # The title as the chat has it: an emoji someone put there is theirs.
@@ -393,9 +385,9 @@ def rename(run, only=None):
                 "pane", pane["pane_id"], pane,
                 heading=spaces[pane["workspace_id"]] if first else "",
                 **one_of(TITLES, "unread" if new else "read", ("" if first else TITLE_INDENT) + name),
-                **one_of(STATES, state, word),
-                **line,
+                **one_of(STATES, state, LINE_INDENT + word),
                 **phone(state, name, word, line),
+                **line | {"detail": line["detail"] if state else LINE_INDENT + line["detail"]},
             )
     for space in snapshot["workspaces"]:
         held = {states[pane["pane_id"]][0] for pane in snapshot["panes"] if pane["workspace_id"] == space["workspace_id"] and pane.get("agent")}
